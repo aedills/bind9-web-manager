@@ -8,7 +8,7 @@ const Login = ({ onLogin }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      const API_AUTH = `${import.meta.env.VITE_API_URL || 'http://localhost:8084'}/api/auth`;
+      const API_AUTH = `${import.meta.env.VITE_API_URL || ''}/api/auth`;
       const response = await fetch(`${API_AUTH}/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

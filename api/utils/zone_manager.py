@@ -205,7 +205,7 @@ class ZoneManager:
         new_node = zone.find_node(new_node_name, create=True)
         new_rdataset = new_node.find_rdataset(dns.rdataclass.IN, dns.rdatatype.from_text(new_rtype), create=True)
 
-        ttl_to_use = new_ttl if new_ttl else rdataset.ttl
+        ttl_to_use = int(new_ttl) if new_ttl is not None else rdataset.ttl
         new_rdataset.add(new_rdata, ttl=ttl_to_use)
 
         self._save_zone(zone)

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import RecordTable from './components/RecordTable';
 import RecordModal from './components/RecordModal';
 
-const API_BASE = `${import.meta.env.VITE_API_URL || 'http://localhost:8084'}/api/record`;
+const API_BASE = `${import.meta.env.VITE_API_URL || ''}/api/record`;
 
 const Dashboard = ({ token, onLogout }) => {
   const [view, setView] = useState('internal');

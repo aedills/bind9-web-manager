@@ -38,7 +38,10 @@ const RecordModal = ({ isOpen, onClose, record, onSave, view }) => {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    onSave(formData);
+    onSave({
+      ...formData,
+      ttl: parseInt(formData.ttl, 10) || 300
+    });
   };
 
   return (

@@ -9,7 +9,7 @@ services:
       - EXTERNAL_REVERSE_ORIGIN=${EXTERNAL_REVERSE_ORIGIN:-113.0.203.in-addr.arpa.}
       - TZ=${TZ:-UTC}
       - PYTHONUNBUFFERED=1
-      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-default-secret}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-change-me-in-production}
       - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin123}
     volumes:

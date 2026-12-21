@@ -43,18 +43,24 @@ const RecordTable = ({ records, onEdit, onDelete, searchQuery, onSearchChange, l
                 <td className="px-4 py-2 text-sm text-gray-500 font-mono max-w-xs truncate" title={record.content}>{record.content}</td>
                 <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500">{record.ttl}</td>
                 <td className="px-4 py-2 whitespace-nowrap text-right text-sm font-medium">
-                  <button
-                    onClick={() => onEdit(record)}
-                    className="text-indigo-600 hover:text-indigo-900 mr-4"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    onClick={() => onDelete(record)}
-                    className="text-red-600 hover:text-red-900"
-                  >
-                    Delete
-                  </button>
+                  {record.type === 'SOA' ? (
+                    <span className="text-xs text-gray-400 italic">Protected</span>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => onEdit(record)}
+                        className="text-indigo-600 hover:text-indigo-900 mr-4"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => onDelete(record)}
+                        className="text-red-600 hover:text-red-900"
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
                 </td>
               </tr>
             ))

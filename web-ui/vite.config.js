@@ -6,6 +6,12 @@ export default defineConfig({
     server: {
         host: true,
         strictPort: true,
-        port: 80
+        port: 80,
+        proxy: {
+            '/api': {
+                target: 'http://localhost:8084',
+                changeOrigin: true
+            }
+        }
     }
 })
