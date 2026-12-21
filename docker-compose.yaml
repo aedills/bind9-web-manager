@@ -1,0 +1,22 @@
+services:
+  api:
+    build: ./api
+    ports:
+      - "8084:5000"
+    environment:
+      - DOMAIN_NAME=${DOMAIN_NAME:-contoh.com}
+      - BIND_DATA_DIR=/data/bind
+      - TZ=${TZ:-UTC}
+      - PYTHONUNBUFFERED=1
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-default-secret}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin123}
+    volumes:
+      - ./mock_data:/data/bind
+
+  web-ui:
+    build: ./web-ui
+    ports:
+      - "8085:80"
+    depends_on:
+      - api
