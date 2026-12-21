@@ -1,0 +1,5 @@
+113.0.203.in-addr.arpa. 604800 IN SOA ns1.contoh.com. admin.contoh.com. 2026010701 604800 86400 2419200 604800
+113.0.203.in-addr.arpa. 604800 IN NS ns1.contoh.com.
+10.113.0.203.in-addr.arpa. 300 IN PTR ns1.contoh.com.
+20.113.0.203.in-addr.arpa. 300 IN PTR mail.contoh.com.
+199.113.0.203.in-addr.arpa. 300 IN PTR contoh.com.

@@ -1,12 +1,10 @@
 .env
 .env.*
 !.env.example
-mock_data/
 __pycache__/
 *.py[cod]
 venv/
 .venv/
-.github/
 node_modules/
 web-ui/dist/
 *.log

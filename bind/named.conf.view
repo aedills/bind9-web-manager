@@ -1,0 +1,38 @@
+acl "internal-nets" {
+    127.0.0.0/8;
+    10.0.0.0/8;
+    172.16.0.0/12;
+    192.168.0.0/16;
+};
+
+view "internal" {
+    match-clients { internal-nets; };
+    recursion yes;
+
+    include "/etc/bind/named.conf.default-zones";
+
+    zone "contoh.com" {
+        type master;
+        file "/data/bind/db.internal";
+    };
+
+    zone "12.0.10.in-addr.arpa" {
+        type master;
+        file "/data/bind/db.ptr.internal";
+    };
+};
+
+view "external" {
+    match-clients { any; };
+    recursion no;
+
+    zone "contoh.com" {
+        type master;
+        file "/data/bind/db.external";
+    };
+
+    zone "113.0.203.in-addr.arpa" {
+        type master;
+        file "/data/bind/db.ptr.external";
+    };
+};

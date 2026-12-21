@@ -1,0 +1,6 @@
+contoh.com. 604800 IN SOA ns1.contoh.com. admin.contoh.com. 2026010701 604800 86400 2419200 604800
+contoh.com. 604800 IN NS ns1.contoh.com.
+contoh.com. 604800 IN A 203.0.113.199
+ns1.contoh.com. 604800 IN A 203.0.113.10
+mail.contoh.com. 604800 IN A 203.0.113.20
+www.contoh.com. 604800 IN CNAME contoh.com.

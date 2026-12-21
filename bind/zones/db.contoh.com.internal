@@ -1,0 +1,8 @@
+contoh.com. 86400 IN SOA ns1.contoh.com. admin.contoh.com. 2026010701 604800 86400 2419200 86400
+contoh.com. 86400 IN NS ns1.contoh.com.
+ns1.contoh.com. 86400 IN A 10.0.12.10
+ns2.contoh.com. 86400 IN A 10.0.12.11
+app.contoh.com. 300 IN A 10.0.12.20
+portal.contoh.com. 300 IN A 10.0.12.21
+api.contoh.com. 300 IN A 10.0.12.22
+db.contoh.com. 86400 IN A 10.0.12.30

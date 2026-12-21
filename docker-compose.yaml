@@ -6,16 +6,16 @@ services:
     environment:
       - TZ=${TZ:-UTC}
     volumes:
-      - ${NAMED_CONF_FILE:-./mock_data/named.conf}:/etc/bind/named.conf
-      - ${NAMED_CONF_OPTIONS_FILE:-./mock_data/named.conf.options}:/etc/bind/named.conf.options
-      - ${NAMED_CONF_LOCAL_FILE:-./mock_data/named.conf.local}:/etc/bind/named.conf.local
-      - ${NAMED_CONF_VIEW_FILE:-./mock_data/named.conf.view}:/etc/bind/named.conf.view
-      - ${NAMED_CONF_DEFAULT_ZONES_FILE:-./mock_data/named.conf.default-zones}:/etc/bind/named.conf.default-zones
-      - ${RNDC_KEY_FILE:-./mock_data/rndc.key}:/etc/bind/rndc.key:ro
-      - ${INTERNAL_ZONE_FILE:-./mock_data/db.contoh.com.internal}:/data/bind/db.internal
-      - ${EXTERNAL_ZONE_FILE:-./mock_data/db.contoh.com.external}:/data/bind/db.external
-      - ${INTERNAL_PTR_FILE:-./mock_data/db.ptr.internal}:/data/bind/db.ptr.internal
-      - ${EXTERNAL_PTR_FILE:-./mock_data/db.ptr.external}:/data/bind/db.ptr.external
+      - ${NAMED_CONF_FILE:-./bind/named.conf}:/etc/bind/named.conf
+      - ${NAMED_CONF_OPTIONS_FILE:-./bind/named.conf.options}:/etc/bind/named.conf.options
+      - ${NAMED_CONF_LOCAL_FILE:-./bind/named.conf.local}:/etc/bind/named.conf.local
+      - ${NAMED_CONF_VIEW_FILE:-./bind/named.conf.view}:/etc/bind/named.conf.view
+      - ${NAMED_CONF_DEFAULT_ZONES_FILE:-./bind/named.conf.default-zones}:/etc/bind/named.conf.default-zones
+      - ${RNDC_KEY_FILE:-./bind/rndc.key}:/etc/bind/rndc.key:ro
+      - ${INTERNAL_ZONE_FILE:-./bind/zones/db.contoh.com.internal}:/data/bind/db.internal
+      - ${EXTERNAL_ZONE_FILE:-./bind/zones/db.contoh.com.external}:/data/bind/db.external
+      - ${INTERNAL_PTR_FILE:-./bind/zones/db.ptr.internal}:/data/bind/db.ptr.internal
+      - ${EXTERNAL_PTR_FILE:-./bind/zones/db.ptr.external}:/data/bind/db.ptr.external
 
   api:
     build: ./api
@@ -37,16 +37,16 @@ services:
       - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin123}
     volumes:
-      - ${NAMED_CONF_FILE:-./mock_data/named.conf}:/etc/bind/named.conf
-      - ${NAMED_CONF_OPTIONS_FILE:-./mock_data/named.conf.options}:/etc/bind/named.conf.options
-      - ${NAMED_CONF_LOCAL_FILE:-./mock_data/named.conf.local}:/etc/bind/named.conf.local
-      - ${NAMED_CONF_VIEW_FILE:-./mock_data/named.conf.view}:/etc/bind/named.conf.view
-      - ${NAMED_CONF_DEFAULT_ZONES_FILE:-./mock_data/named.conf.default-zones}:/etc/bind/named.conf.default-zones
-      - ${RNDC_KEY_FILE:-./mock_data/rndc.key}:/etc/bind/rndc.key:ro
-      - ${INTERNAL_ZONE_FILE:-./mock_data/db.contoh.com.internal}:/data/bind/db.internal
-      - ${EXTERNAL_ZONE_FILE:-./mock_data/db.contoh.com.external}:/data/bind/db.external
-      - ${INTERNAL_PTR_FILE:-./mock_data/db.ptr.internal}:/data/bind/db.ptr.internal
-      - ${EXTERNAL_PTR_FILE:-./mock_data/db.ptr.external}:/data/bind/db.ptr.external
+      - ${NAMED_CONF_FILE:-./bind/named.conf}:/etc/bind/named.conf
+      - ${NAMED_CONF_OPTIONS_FILE:-./bind/named.conf.options}:/etc/bind/named.conf.options
+      - ${NAMED_CONF_LOCAL_FILE:-./bind/named.conf.local}:/etc/bind/named.conf.local
+      - ${NAMED_CONF_VIEW_FILE:-./bind/named.conf.view}:/etc/bind/named.conf.view
+      - ${NAMED_CONF_DEFAULT_ZONES_FILE:-./bind/named.conf.default-zones}:/etc/bind/named.conf.default-zones
+      - ${RNDC_KEY_FILE:-./bind/rndc.key}:/etc/bind/rndc.key:ro
+      - ${INTERNAL_ZONE_FILE:-./bind/zones/db.contoh.com.internal}:/data/bind/db.internal
+      - ${EXTERNAL_ZONE_FILE:-./bind/zones/db.contoh.com.external}:/data/bind/db.external
+      - ${INTERNAL_PTR_FILE:-./bind/zones/db.ptr.internal}:/data/bind/db.ptr.internal
+      - ${EXTERNAL_PTR_FILE:-./bind/zones/db.ptr.external}:/data/bind/db.ptr.external
     depends_on:
       - bind9
 
