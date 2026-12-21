@@ -6,6 +6,7 @@ import dns.reversename
 import os
 import datetime
 from api.config import Config
+from api.utils.bind_controller import BindController
 
 RECORD_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT', 'SRV', 'SOA']
 
@@ -36,6 +37,11 @@ class ZoneManager:
 
         self._increment_serial(zone, orig)
         zone.to_file(path, relativize=False)
+
+        if Config.AUTO_RELOAD_ON_CHANGE:
+            res = BindController().reload(zone=orig.rstrip('.'), view=self.view)
+            if not res["success"]:
+                print(f"WARN: Auto-reload failed for {orig} ({self.view}): {res['error']}")
 
     def _increment_serial(self, zone, origin):
         soa = zone.find_node(origin, create=False)

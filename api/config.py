@@ -5,6 +5,13 @@ class Config:
     DOMAIN_ORIGIN = f"{DOMAIN_NAME}."
     TZ = os.environ.get('TZ', 'UTC')
 
+    BIND_CONF_DIR = os.environ.get('BIND_CONF_DIR', '/etc/bind')
+    NAMED_CONF = os.environ.get('NAMED_CONF', os.path.join(BIND_CONF_DIR, 'named.conf'))
+    RNDC_KEY = os.environ.get('RNDC_KEY', os.path.join(BIND_CONF_DIR, 'rndc.key'))
+    RNDC_HOST = os.environ.get('RNDC_HOST', 'host.docker.internal')
+    RNDC_PORT = os.environ.get('RNDC_PORT', '953')
+    AUTO_RELOAD_ON_CHANGE = os.environ.get('AUTO_RELOAD_ON_CHANGE', 'true').lower() == 'true'
+
     INTERNAL_RECORD_DB = os.environ.get('INTERNAL_RECORD_DB', '/data/bind/db.internal')
     EXTERNAL_RECORD_DB = os.environ.get('EXTERNAL_RECORD_DB', '/data/bind/db.external')
 

@@ -3,6 +3,7 @@ from flask_cors import CORS
 from flask_jwt_extended import JWTManager
 from api.routes.records import records_bp
 from api.routes.auth import auth_bp
+from api.routes.service import service_bp
 from api.config import Config
 
 def create_app():
@@ -14,6 +15,7 @@ def create_app():
 
     app.register_blueprint(records_bp, url_prefix='/api/record')
     app.register_blueprint(auth_bp, url_prefix='/api/auth')
+    app.register_blueprint(service_bp, url_prefix='/api/service')
 
     return app
 

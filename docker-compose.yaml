@@ -1,25 +1,58 @@
 services:
+  bind9:
+    image: internetsystemsconsortium/bind9:9.18
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      - TZ=${TZ:-UTC}
+    volumes:
+      - ${NAMED_CONF_FILE:-./mock_data/named.conf}:/etc/bind/named.conf
+      - ${NAMED_CONF_OPTIONS_FILE:-./mock_data/named.conf.options}:/etc/bind/named.conf.options
+      - ${NAMED_CONF_LOCAL_FILE:-./mock_data/named.conf.local}:/etc/bind/named.conf.local
+      - ${NAMED_CONF_VIEW_FILE:-./mock_data/named.conf.view}:/etc/bind/named.conf.view
+      - ${NAMED_CONF_DEFAULT_ZONES_FILE:-./mock_data/named.conf.default-zones}:/etc/bind/named.conf.default-zones
+      - ${RNDC_KEY_FILE:-./mock_data/rndc.key}:/etc/bind/rndc.key:ro
+      - ${INTERNAL_ZONE_FILE:-./mock_data/db.contoh.com.internal}:/data/bind/db.internal
+      - ${EXTERNAL_ZONE_FILE:-./mock_data/db.contoh.com.external}:/data/bind/db.external
+      - ${INTERNAL_PTR_FILE:-./mock_data/db.ptr.internal}:/data/bind/db.ptr.internal
+      - ${EXTERNAL_PTR_FILE:-./mock_data/db.ptr.external}:/data/bind/db.ptr.external
+
   api:
     build: ./api
+    restart: unless-stopped
     ports:
       - "8084:5000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       - DOMAIN_NAME=${DOMAIN_NAME:-contoh.com}
       - INTERNAL_REVERSE_ORIGIN=${INTERNAL_REVERSE_ORIGIN:-12.0.10.in-addr.arpa.}
       - EXTERNAL_REVERSE_ORIGIN=${EXTERNAL_REVERSE_ORIGIN:-113.0.203.in-addr.arpa.}
+      - RNDC_HOST=${RNDC_HOST:-host.docker.internal}
+      - RNDC_PORT=${RNDC_PORT:-953}
+      - AUTO_RELOAD_ON_CHANGE=${AUTO_RELOAD_ON_CHANGE:-true}
       - TZ=${TZ:-UTC}
       - PYTHONUNBUFFERED=1
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:-change-me-in-production}
       - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin123}
     volumes:
+      - ${NAMED_CONF_FILE:-./mock_data/named.conf}:/etc/bind/named.conf
+      - ${NAMED_CONF_OPTIONS_FILE:-./mock_data/named.conf.options}:/etc/bind/named.conf.options
+      - ${NAMED_CONF_LOCAL_FILE:-./mock_data/named.conf.local}:/etc/bind/named.conf.local
+      - ${NAMED_CONF_VIEW_FILE:-./mock_data/named.conf.view}:/etc/bind/named.conf.view
+      - ${NAMED_CONF_DEFAULT_ZONES_FILE:-./mock_data/named.conf.default-zones}:/etc/bind/named.conf.default-zones
+      - ${RNDC_KEY_FILE:-./mock_data/rndc.key}:/etc/bind/rndc.key:ro
       - ${INTERNAL_ZONE_FILE:-./mock_data/db.contoh.com.internal}:/data/bind/db.internal
       - ${EXTERNAL_ZONE_FILE:-./mock_data/db.contoh.com.external}:/data/bind/db.external
       - ${INTERNAL_PTR_FILE:-./mock_data/db.ptr.internal}:/data/bind/db.ptr.internal
       - ${EXTERNAL_PTR_FILE:-./mock_data/db.ptr.external}:/data/bind/db.ptr.external
+    depends_on:
+      - bind9
 
   web-ui:
     build: ./web-ui
+    restart: unless-stopped
     ports:
       - "8085:80"
     depends_on:
