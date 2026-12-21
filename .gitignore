@@ -1,0 +1,12 @@
+.env
+.env.*
+mock_data/
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+node_modules/
+web-ui/dist/
+*.log
+.DS_Store
+Thumbs.db
