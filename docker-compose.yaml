@@ -5,14 +5,18 @@ services:
       - "8084:5000"
     environment:
       - DOMAIN_NAME=${DOMAIN_NAME:-contoh.com}
-      - BIND_DATA_DIR=/data/bind
+      - INTERNAL_REVERSE_ORIGIN=${INTERNAL_REVERSE_ORIGIN:-12.0.10.in-addr.arpa.}
+      - EXTERNAL_REVERSE_ORIGIN=${EXTERNAL_REVERSE_ORIGIN:-113.0.203.in-addr.arpa.}
       - TZ=${TZ:-UTC}
       - PYTHONUNBUFFERED=1
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:-default-secret}
       - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin123}
     volumes:
-      - ./mock_data:/data/bind
+      - ${INTERNAL_ZONE_FILE:-./mock_data/db.contoh.com.internal}:/data/bind/db.internal
+      - ${EXTERNAL_ZONE_FILE:-./mock_data/db.contoh.com.external}:/data/bind/db.external
+      - ${INTERNAL_PTR_FILE:-./mock_data/db.ptr.internal}:/data/bind/db.ptr.internal
+      - ${EXTERNAL_PTR_FILE:-./mock_data/db.ptr.external}:/data/bind/db.ptr.external
 
   web-ui:
     build: ./web-ui
