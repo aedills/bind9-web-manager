@@ -61,7 +61,7 @@ bind9-web-manajement/
 
 1. **Clone the repository**
    ```bash
-   git clone <your-repository-url>
+   git clone https://github.com/aedills/bind9-web-manager.git
    cd bind9-web-manajement
    ```
 
