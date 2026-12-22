@@ -1,5 +1,6 @@
 from flask import Blueprint, request, jsonify
 from api.utils.zone_manager import ZoneManager
+from api.config import Config
 from flask_jwt_extended import jwt_required
 import hashlib
 
@@ -9,12 +10,25 @@ def generate_id(record):
     raw = f"{record['name']}|{record['type']}|{record['content']}"
     return hashlib.md5(raw.encode('utf-8')).hexdigest()
 
+def _validate_view(view):
+    if view not in ['internal', 'external']:
+        return jsonify({"error": "Invalid or missing view parameter"}), 400
+    if view not in Config.ALLOWED_VIEWS:
+        return jsonify({"error": f"View '{view}' is not enabled for role '{Config.BIND_ROLE}'"}), 403
+    return None
+
+def _ensure_master():
+    if Config.IS_SLAVE:
+        return jsonify({"error": "Records are read-only on slave servers. Modify records on the master server."}), 403
+    return None
+
 @records_bp.route('/list', methods=['GET'])
 @jwt_required()
 def list_records():
-    view = request.args.get('view')
-    if view not in ['internal', 'external']:
-        return jsonify({"error": "Invalid or missing view parameter"}), 400
+    view = request.args.get('view') or Config.ALLOWED_VIEWS[0]
+    view_error = _validate_view(view)
+    if view_error:
+        return view_error
 
     query = request.args.get('q')
 
@@ -30,10 +44,15 @@ def list_records():
 @records_bp.route('/add', methods=['POST'])
 @jwt_required()
 def add_record():
-    data = request.json
+    slave_error = _ensure_master()
+    if slave_error:
+        return slave_error
+
+    data = request.json or {}
     view = data.get('view')
-    if view not in ['internal', 'external']:
-        return jsonify({"error": "Invalid view"}), 400
+    view_error = _validate_view(view)
+    if view_error:
+        return view_error
 
     name = data.get('name')
     rtype = data.get('type')
@@ -60,13 +79,21 @@ def add_record():
 @records_bp.route('/delete', methods=['POST', 'DELETE'])
 @jwt_required()
 def delete_record():
-    data = request.json
+    slave_error = _ensure_master()
+    if slave_error:
+        return slave_error
+
+    data = request.json or {}
     view = data.get('view')
+    view_error = _validate_view(view)
+    if view_error:
+        return view_error
+
     name = data.get('name')
     rtype = data.get('type')
     content = data.get('content')
 
-    if not all([view, name, rtype, content]):
+    if not all([name, rtype, content]):
         return jsonify({"error": "Missing fields"}), 400
 
     if rtype.upper() == 'SOA':
@@ -81,12 +108,20 @@ def delete_record():
 @records_bp.route('/update', methods=['PUT', 'POST'])
 @jwt_required()
 def update_record_rpc():
-    data = request.json
+    slave_error = _ensure_master()
+    if slave_error:
+        return slave_error
+
+    data = request.json or {}
     view = data.get('view')
+    view_error = _validate_view(view)
+    if view_error:
+        return view_error
+
     original = data.get('original')
     new_data = data.get('new')
 
-    if not all([view, original, new_data]):
+    if not all([original, new_data]):
         return jsonify({"error": "Missing data"}), 400
 
     if original.get('type', '').upper() == 'SOA' or new_data.get('type', '').upper() == 'SOA':

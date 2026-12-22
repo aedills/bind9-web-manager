@@ -11,6 +11,7 @@ MANAGED_FILES = [
     {"name": "named.conf.view", "editable": True, "secret": False},
     {"name": "named.conf.default-zones", "editable": True, "secret": False},
     {"name": "rndc.key", "editable": False, "secret": True},
+    {"name": "tsig.key", "editable": False, "secret": True},
 ]
 
 class ConfigManager:

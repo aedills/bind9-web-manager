@@ -77,3 +77,13 @@ class BindController:
 
     def flush(self):
         return self._run_rndc(["flush"])
+
+    def retransfer(self, zone, view=None):
+        if view:
+            return self._run_rndc(["retransfer", zone, "IN", view])
+        return self._run_rndc(["retransfer", zone])
+
+    def refresh(self, zone, view=None):
+        if view:
+            return self._run_rndc(["refresh", zone, "IN", view])
+        return self._run_rndc(["refresh", zone])

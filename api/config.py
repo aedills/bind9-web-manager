@@ -1,14 +1,41 @@
 import os
 
+VALID_ROLES = ('master', 'slave-internal', 'slave-external')
+
+def _resolve_role():
+    role = os.environ.get('BIND_ROLE', 'master').strip().lower()
+    return role if role in VALID_ROLES else 'master'
+
+def _allowed_views(role):
+    if role == 'slave-internal':
+        return ['internal']
+    if role == 'slave-external':
+        return ['external']
+    return ['internal', 'external']
+
 class Config:
+    BIND_ROLE = _resolve_role()
+    IS_MASTER = BIND_ROLE == 'master'
+    IS_SLAVE = BIND_ROLE in ('slave-internal', 'slave-external')
+    ALLOWED_VIEWS = _allowed_views(BIND_ROLE)
+
     DOMAIN_NAME = os.environ.get('DOMAIN_NAME', 'contoh.com').rstrip('.')
     DOMAIN_ORIGIN = f"{DOMAIN_NAME}."
     TZ = os.environ.get('TZ', 'UTC')
+
+    MASTER_IP = os.environ.get('MASTER_IP', '').strip()
+    SLAVE_INTERNAL_IP = os.environ.get('SLAVE_INTERNAL_IP', '').strip()
+    SLAVE_EXTERNAL_IP = os.environ.get('SLAVE_EXTERNAL_IP', '').strip()
+    INTERNAL_NETS = os.environ.get(
+        'INTERNAL_NETS',
+        '127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16'
+    ).strip()
 
     BIND_CONF_DIR = os.environ.get('BIND_CONF_DIR', '/etc/bind')
     CONFIG_BACKUP_DIR = os.environ.get('CONFIG_BACKUP_DIR', '/tmp/bind-backups')
     NAMED_CONF = os.environ.get('NAMED_CONF', os.path.join(BIND_CONF_DIR, 'named.conf'))
     RNDC_KEY = os.environ.get('RNDC_KEY', os.path.join(BIND_CONF_DIR, 'rndc.key'))
+    TSIG_KEY = os.environ.get('TSIG_KEY', os.path.join(BIND_CONF_DIR, 'tsig.key'))
     RNDC_HOST = os.environ.get('RNDC_HOST', 'host.docker.internal')
     RNDC_PORT = os.environ.get('RNDC_PORT', '953')
     AUTO_RELOAD_ON_CHANGE = os.environ.get('AUTO_RELOAD_ON_CHANGE', 'true').lower() == 'true'
