@@ -1,25 +1,30 @@
 # Bind9 Web Management
 
-A web-based management panel for **BIND9** DNS servers packaged with Docker Compose. Supports **Split-Horizon DNS** (`internal` and `external` views), automatic reverse DNS (`PTR`) synchronization, a `named.conf*` configuration editor with syntax validation and automatic rollback, and live service control via `rndc`.
+A web-based management panel for **BIND9** DNS servers packaged with Docker Compose. Supports **3 deployment roles** (`master`, `slave-internal`, `slave-external`) configured via `.env`, **Split-Horizon DNS** with **TSIG-authenticated** zone transfers, automatic reverse DNS (`PTR`) synchronization, a `named.conf*` configuration editor with syntax validation and automatic rollback, and live service control via `rndc`.
 
 ---
 
 ## Key Features
 
-- **DNS Record Management (Split-Horizon)**
-  - Manage `A`, `AAAA`, `CNAME`, `MX`, `NS`, `TXT`, and `SRV` records for both **Internal** and **External** views.
-  - Built-in protection for `SOA` records to prevent accidental edits or deletion.
-  - Debounced search, record type filtering, and pagination.
-- **Automatic PTR & SOA Serial Synchronization**
-  - Reverse `PTR` records are automatically added, updated, or removed whenever `A` records change.
-  - `SOA` serial numbers are automatically incremented in `YYYYMMDDSS` format using the configured `TZ` (default `UTC`).
+- **Multi-Role Deployment (`BIND_ROLE`)**
+  - `master`: Full Split-Horizon management (`internal` & `external` views), full CRUD for DNS records, TSIG-authenticated `allow-transfer`, and `also-notify` to slaves.
+  - `slave-internal`: Read-only `internal` view synced from master via `internal-key`, with `allow-query` restricted to `INTERNAL_NETS` and one-click `rndc retransfer` / `refresh`.
+  - `slave-external`: Read-only `external` view synced from master via `external-key`, with recursion disabled and one-click `rndc retransfer` / `refresh`.
+- **Hybrid Config Generator (*Generate-Once*)**
+  - On first startup, `bind-init` automatically generates `tsig.key`, `named.conf`, `named.conf.options`, and `named.conf.view` from `.env` if the target files are missing or empty.
+  - Existing files are never overwritten on subsequent restarts, preserving manual edits made in the Config Editor.
+  - Supports explicit regeneration via `FORCE_REGENERATE_CONFIG=true` or the **Regenerate from ENV** button in the Web UI (with automatic backup and rollback).
+- **DNS Record Management & Automatic PTR / SOA**
+  - Manage `A`, `AAAA`, `CNAME`, `MX`, `NS`, `TXT`, and `SRV` records with built-in `SOA` protection.
+  - Reverse `PTR` records are automatically synced whenever `A` records change, and `SOA` serials auto-increment in `YYYYMMDDSS` format using `TZ` (default `UTC`).
+  - Slave servers automatically enforce read-only access in both the API (`403`) and Web UI, using `masterfile-format text;` on disk so transferred records remain readable.
 - **BIND9 Configuration Editor**
   - Edit `named.conf`, `named.conf.options`, `named.conf.local`, `named.conf.view`, and `named.conf.default-zones` directly from the web UI.
   - Automatic `named-checkconf` validation on save with pre-write backups and automatic rollback on syntax errors.
-  - `rndc.key` is strictly read-only with its secret value masked (`********`).
+  - `rndc.key` and `tsig.key` are read-only with secret values masked (`********`).
 - **Service Control (`rndc` & Zone Validation)**
-  - Live `rndc status` monitoring.
-  - One-click `rndc reload`, `rndc reconfig`, `rndc flush`, `named-checkconf`, and `named-checkzone` for forward and reverse zones.
+  - Live `rndc status` monitoring and node role summary.
+  - One-click `rndc reload`, `rndc reconfig`, `rndc flush`, `rndc retransfer`, `rndc refresh`, `named-checkconf`, and `named-checkzone`.
 - **Production-Ready Architecture**
   - JWT authentication (`Flask-JWT-Extended`).
   - Integrated Nginx reverse proxy in `web-ui` forwarding `/api/` to the `api` container.
@@ -29,15 +34,18 @@ A web-based management panel for **BIND9** DNS servers packaged with Docker Comp
 ## Architecture & Project Structure
 
 ```text
-[ Browser ] ---> [ web-ui (Nginx + React :8085) ] ---> [ api (Flask + bind9-utils :8084) ] ---> [ bind9 (ISC BIND 9.18) ]
-                                                                     \                              /
-                                                                      +--- Shared Bind Mounts -----+
-                                                                           (/etc/bind & /data/bind)
+                       [ bind-init (one-shot config generator) ]
+                                           |
+                                           v
+[ Browser ] ---> [ web-ui (Nginx :8085) ] ---> [ api (Flask + bind9-utils :8084) ] ---> [ bind9 (ISC BIND 9.18, host net) ]
+                                                                 \                              /
+                                                                  +--- Shared Bind Mounts -----+
+                                                                       (/etc/bind & /data/bind)
 ```
 
 ```text
 bind9-web-manajement/
-├── docker-compose.yaml       # Orchestration for bind9, api, and web-ui
+├── docker-compose.yaml       # Orchestration for bind-init, bind9, api, and web-ui
 ├── .env.example              # Environment variable template
 ├── bind/                     # Default BIND9 configuration and zones (contoh.com)
 │   ├── named.conf
@@ -46,6 +54,7 @@ bind9-web-manajement/
 │   ├── named.conf.options
 │   ├── named.conf.view
 │   ├── rndc.key
+│   ├── tsig.key
 │   └── zones/
 │       ├── db.contoh.com.internal
 │       ├── db.contoh.com.external
@@ -61,7 +70,7 @@ bind9-web-manajement/
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/aedills/bind9-web-manager.git
+   git clone <your-repository-url>
    cd bind9-web-manajement
    ```
 
@@ -69,7 +78,7 @@ bind9-web-manajement/
    ```bash
    cp .env.example .env
    ```
-   Update at least `DOMAIN_NAME`, `JWT_SECRET_KEY`, `ADMIN_USERNAME`, and `ADMIN_PASSWORD`.
+   Configure `BIND_ROLE`, `DOMAIN_NAME`, server IPs, TSIG secrets, `JWT_SECRET_KEY`, and admin credentials.
 
 3. **Build and start the stack**
    ```bash
@@ -82,18 +91,64 @@ bind9-web-manajement/
 
 ---
 
+## Role Setup Examples (`.env`)
+
+### 1. Master Server
+```env
+BIND_ROLE=master
+DOMAIN_NAME=contoh.com
+SLAVE_INTERNAL_IP=10.0.12.11
+SLAVE_EXTERNAL_IP=203.0.113.11
+INTERNAL_NETS=127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+TSIG_INTERNAL_SECRET=<shared-internal-hmac-sha256-secret>
+TSIG_EXTERNAL_SECRET=<shared-external-hmac-sha256-secret>
+```
+
+### 2. Slave Internal Server
+```env
+BIND_ROLE=slave-internal
+DOMAIN_NAME=contoh.com
+MASTER_IP=10.0.12.10
+INTERNAL_NETS=127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+TSIG_INTERNAL_SECRET=<same-internal-hmac-sha256-secret-as-master>
+```
+
+### 3. Slave External Server
+```env
+BIND_ROLE=slave-external
+DOMAIN_NAME=contoh.com
+MASTER_IP=10.0.12.10
+TSIG_EXTERNAL_SECRET=<same-external-hmac-sha256-secret-as-master>
+```
+
+*(Note: When switching an existing node to a different role, either clear the old `bind/named.conf*` files before starting or trigger **Regenerate from ENV** in the Config Files tab / set `FORCE_REGENERATE_CONFIG=true` once.)*
+
+---
+
 ## Environment Variables (`.env`)
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
+| `BIND_ROLE` | `master` | Server role: `master`, `slave-internal`, or `slave-external` |
 | `DOMAIN_NAME` | `contoh.com` | Primary managed domain |
 | `TZ` | `UTC` | Timezone for `SOA` serial dates and containers |
+| `MASTER_IP` | *(empty)* | Master DNS IP used by slave nodes for AXFR/IXFR |
+| `SLAVE_INTERNAL_IP` | *(empty)* | Internal slave IP for master `also-notify` |
+| `SLAVE_EXTERNAL_IP` | *(empty)* | External slave IP for master `also-notify` |
+| `INTERNAL_NETS` | `127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | Comma-separated CIDR subnets routed to the `internal` view |
+| `TSIG_INTERNAL_KEY_NAME` | `internal-key` | TSIG key name for internal zone transfers |
+| `TSIG_INTERNAL_SECRET` | *(dev placeholder)* | Base64 HMAC-SHA256 secret for internal transfers |
+| `TSIG_EXTERNAL_KEY_NAME` | `external-key` | TSIG key name for external zone transfers |
+| `TSIG_EXTERNAL_SECRET` | *(dev placeholder)* | Base64 HMAC-SHA256 secret for external transfers |
+| `AUTO_GENERATE_CONFIG` | `true` | Generate missing/empty BIND9 config files on startup |
+| `FORCE_REGENERATE_CONFIG` | `false` | Force overwrite of generated config files on startup |
 | `NAMED_CONF_FILE` | `./bind/named.conf` | Host path to `named.conf` |
 | `NAMED_CONF_OPTIONS_FILE` | `./bind/named.conf.options` | Host path to `named.conf.options` |
 | `NAMED_CONF_LOCAL_FILE` | `./bind/named.conf.local` | Host path to `named.conf.local` |
 | `NAMED_CONF_VIEW_FILE` | `./bind/named.conf.view` | Host path to `named.conf.view` |
 | `NAMED_CONF_DEFAULT_ZONES_FILE` | `./bind/named.conf.default-zones` | Host path to `named.conf.default-zones` |
 | `RNDC_KEY_FILE` | `./bind/rndc.key` | Host path to `rndc.key` (mounted read-only) |
+| `TSIG_KEY_FILE` | `./bind/tsig.key` | Host path to `tsig.key` |
 | `INTERNAL_ZONE_FILE` | `./bind/zones/db.contoh.com.internal` | Host path to internal forward zone file |
 | `EXTERNAL_ZONE_FILE` | `./bind/zones/db.contoh.com.external` | Host path to external forward zone file |
 | `INTERNAL_PTR_FILE` | `./bind/zones/db.ptr.internal` | Host path to internal reverse zone file |
@@ -120,7 +175,7 @@ bind9-web-manajement/
    ```
 4. **Security Hardening**:
    - Replace `JWT_SECRET_KEY` and `ADMIN_PASSWORD` with strong values.
-   - Generate a new `rndc.key` using `rndc-confgen -a` (do not use the default repository key in production).
+   - Generate new production `rndc.key` (`rndc-confgen -a`) and TSIG secrets (`tsig-keygen -a hmac-sha256 internal-key` / `external-key`). Do not use the default repository keys in production.
    - Restrict access to ports `8085` (and `8084`) with a firewall or an HTTPS reverse proxy.
 
 ---
@@ -129,8 +184,9 @@ bind9-web-manajement/
 
 All endpoints except `/api/auth/login` require the `Authorization: Bearer <token>` header.
 
-- **Auth**: `POST /api/auth/login`
-- **DNS Records**:
+- **Auth**:
+  - `POST /api/auth/login`
+- **DNS Records** *(read-only on slave roles)*:
   - `GET /api/record/list?view=internal|external&q=...`
   - `POST /api/record/add`
   - `PUT /api/record/update`
@@ -140,10 +196,14 @@ All endpoints except `/api/auth/login` require the `Authorization: Bearer <token
   - `GET /api/config/file/<filename>`
   - `PUT /api/config/file/<filename>`
   - `POST /api/config/validate`
+  - `POST /api/config/regenerate`
 - **Service Control**:
+  - `GET /api/service/info`
   - `GET /api/service/status`
   - `POST /api/service/reload`
   - `POST /api/service/reconfig`
   - `POST /api/service/flush`
+  - `POST /api/service/retransfer`
+  - `POST /api/service/refresh`
   - `POST /api/service/check-conf`
   - `POST /api/service/check-zone`
