@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { apiRequest } from '../utils/api';
 
-const ServicePanel = ({ token, onLogout, onNotify, onStatusUpdate }) => {
+const ServicePanel = ({ token, onLogout, onNotify, onStatusUpdate, serviceInfo }) => {
   const [statusData, setStatusData] = useState(null);
   const [loadingStatus, setLoadingStatus] = useState(false);
   const [runningAction, setRunningAction] = useState(null);
@@ -43,7 +43,7 @@ const ServicePanel = ({ token, onLogout, onNotify, onStatusUpdate }) => {
         output: data.output || 'Completed successfully (no output).'
       });
       onNotify('success', `${label} succeeded.`);
-      if (key === 'reload' || key === 'reconfig') {
+      if (key === 'reload' || key === 'reconfig' || key.startsWith('retransfer')) {
         fetchStatus();
       }
     } catch (err) {
@@ -58,67 +58,138 @@ const ServicePanel = ({ token, onLogout, onNotify, onStatusUpdate }) => {
     }
   };
 
-  const actions = [
-    {
-      key: 'reload',
-      label: 'Reload All Zones',
-      desc: 'Run rndc reload to apply zone file edits',
-      path: '/api/service/reload',
-      body: {}
-    },
-    {
-      key: 'reconfig',
-      label: 'Reconfig BIND9',
-      desc: 'Validate named.conf and reload configuration',
-      path: '/api/service/reconfig',
-      body: {}
-    },
-    {
-      key: 'flush',
-      label: 'Flush DNS Cache',
-      desc: 'Clear resolver cache with rndc flush',
-      path: '/api/service/flush',
-      body: {}
-    },
-    {
-      key: 'check-conf',
-      label: 'Check Config Syntax',
-      desc: 'Run named-checkconf on /etc/bind/named.conf',
-      path: '/api/service/check-conf',
-      body: {}
-    },
-    {
-      key: 'check-int',
-      label: 'Check Internal Zone',
-      desc: 'Validate forward internal zone with named-checkzone',
-      path: '/api/service/check-zone',
-      body: { view: 'internal', reverse: false }
-    },
-    {
-      key: 'check-ext',
-      label: 'Check External Zone',
-      desc: 'Validate forward external zone with named-checkzone',
-      path: '/api/service/check-zone',
-      body: { view: 'external', reverse: false }
-    },
-    {
-      key: 'check-ptr-int',
-      label: 'Check Internal PTR',
-      desc: 'Validate internal reverse zone file',
-      path: '/api/service/check-zone',
-      body: { view: 'internal', reverse: true }
-    },
-    {
-      key: 'check-ptr-ext',
-      label: 'Check External PTR',
-      desc: 'Validate external reverse zone file',
-      path: '/api/service/check-zone',
-      body: { view: 'external', reverse: true }
+  const actions = useMemo(() => {
+    const allowedViews = serviceInfo?.allowed_views || ['internal', 'external'];
+    const isSlave = Boolean(serviceInfo?.is_slave);
+    const primaryView = allowedViews[0] || 'internal';
+
+    const list = [
+      {
+        key: 'reload',
+        label: 'Reload All Zones',
+        desc: 'Run rndc reload to apply zone file updates',
+        path: '/api/service/reload',
+        body: {}
+      },
+      {
+        key: 'reconfig',
+        label: 'Reconfig BIND9',
+        desc: 'Validate named.conf and reload configuration',
+        path: '/api/service/reconfig',
+        body: {}
+      },
+      {
+        key: 'flush',
+        label: 'Flush DNS Cache',
+        desc: 'Clear resolver cache with rndc flush',
+        path: '/api/service/flush',
+        body: {}
+      },
+      {
+        key: 'check-conf',
+        label: 'Check Config Syntax',
+        desc: 'Run named-checkconf on /etc/bind/named.conf',
+        path: '/api/service/check-conf',
+        body: {}
+      }
+    ];
+
+    if (isSlave) {
+      list.push(
+        {
+          key: 'retransfer-fwd',
+          label: 'Force Retransfer (Forward)',
+          desc: 'Pull full forward zone transfer from master via rndc retransfer',
+          path: '/api/service/retransfer',
+          body: { view: primaryView, reverse: false }
+        },
+        {
+          key: 'retransfer-ptr',
+          label: 'Force Retransfer (PTR)',
+          desc: 'Pull full reverse PTR zone transfer from master',
+          path: '/api/service/retransfer',
+          body: { view: primaryView, reverse: true }
+        },
+        {
+          key: 'refresh-fwd',
+          label: 'Refresh Forward Zone',
+          desc: 'Schedule immediate SOA refresh check with master',
+          path: '/api/service/refresh',
+          body: { view: primaryView, reverse: false }
+        }
+      );
     }
-  ];
+
+    if (allowedViews.includes('internal')) {
+      list.push(
+        {
+          key: 'check-int',
+          label: 'Check Internal Zone',
+          desc: 'Validate forward internal zone with named-checkzone',
+          path: '/api/service/check-zone',
+          body: { view: 'internal', reverse: false }
+        },
+        {
+          key: 'check-ptr-int',
+          label: 'Check Internal PTR',
+          desc: 'Validate internal reverse zone file',
+          path: '/api/service/check-zone',
+          body: { view: 'internal', reverse: true }
+        }
+      );
+    }
+
+    if (allowedViews.includes('external')) {
+      list.push(
+        {
+          key: 'check-ext',
+          label: 'Check External Zone',
+          desc: 'Validate forward external zone with named-checkzone',
+          path: '/api/service/check-zone',
+          body: { view: 'external', reverse: false }
+        },
+        {
+          key: 'check-ptr-ext',
+          label: 'Check External PTR',
+          desc: 'Validate external reverse zone file',
+          path: '/api/service/check-zone',
+          body: { view: 'external', reverse: true }
+        }
+      );
+    }
+
+    return list;
+  }, [serviceInfo]);
 
   return (
     <div className="space-y-6">
+      {serviceInfo && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Server Role</p>
+            <p className="text-base font-bold text-slate-900 mt-1 font-mono">{serviceInfo.role}</p>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Primary Domain</p>
+            <p className="text-base font-bold text-slate-900 mt-1 font-mono">{serviceInfo.domain}</p>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Active Views</p>
+            <p className="text-base font-bold text-slate-900 mt-1 capitalize">
+              {(serviceInfo.allowed_views || []).join(', ')}
+            </p>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+              {serviceInfo.is_slave ? 'Master Server IP' : 'Record Access'}
+            </p>
+            <p className="text-base font-bold text-slate-900 mt-1 font-mono">
+              {serviceInfo.is_slave ? (serviceInfo.master_ip || 'Not set') : 'Read / Write'}
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
           <div className="flex items-center gap-3">

@@ -20,7 +20,8 @@ const RecordTable = ({
   onDelete,
   searchQuery,
   onSearchChange,
-  loading
+  loading,
+  readOnly = false
 }) => {
   const [selectedType, setSelectedType] = useState('ALL');
   const [page, setPage] = useState(1);
@@ -36,6 +37,7 @@ const RecordTable = ({
 
   const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
   const paginatedRecords = filteredRecords.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const colCount = readOnly ? 4 : 5;
 
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
@@ -83,20 +85,22 @@ const RecordTable = ({
               <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Name</th>
               <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Content</th>
               <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider w-24">TTL</th>
-              <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider w-36">Actions</th>
+              {!readOnly && (
+                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider w-36">Actions</th>
+              )}
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-slate-100">
             {loading ? (
               <tr>
-                <td colSpan="5" className="px-4 py-12 text-center">
+                <td colSpan={colCount} className="px-4 py-12 text-center">
                   <div className="inline-block animate-spin rounded-full h-7 w-7 border-2 border-slate-200 border-t-indigo-600"></div>
                   <p className="mt-2 text-slate-500 text-sm">Loading records...</p>
                 </td>
               </tr>
             ) : paginatedRecords.length === 0 ? (
               <tr>
-                <td colSpan="5" className="px-4 py-12 text-center text-slate-500 text-sm">
+                <td colSpan={colCount} className="px-4 py-12 text-center text-slate-500 text-sm">
                   No DNS records match the current filter.
                 </td>
               </tr>
@@ -117,28 +121,30 @@ const RecordTable = ({
                   <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-500 font-mono">
                     {record.ttl}
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap text-right text-sm font-medium">
-                    {record.type === 'SOA' ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-500">
-                        Protected
-                      </span>
-                    ) : (
-                      <div className="inline-flex items-center gap-2">
-                        <button
-                          onClick={() => onEdit(record)}
-                          className="px-2.5 py-1 rounded-md text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-colors"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          onClick={() => onDelete(record)}
-                          className="px-2.5 py-1 rounded-md text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 transition-colors"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    )}
-                  </td>
+                  {!readOnly && (
+                    <td className="px-4 py-3 whitespace-nowrap text-right text-sm font-medium">
+                      {record.type === 'SOA' ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-500">
+                          Protected
+                        </span>
+                      ) : (
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            onClick={() => onEdit(record)}
+                            className="px-2.5 py-1 rounded-md text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-colors"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => onDelete(record)}
+                            className="px-2.5 py-1 rounded-md text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 transition-colors"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))
             )}

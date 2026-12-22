@@ -11,12 +11,20 @@ const NAV_ITEMS = [
   { id: 'service', label: 'Service Control' }
 ];
 
+const ROLE_BADGE = {
+  master: { label: 'Master', style: 'bg-indigo-500/20 text-indigo-300 border-indigo-400/30' },
+  'slave-internal': { label: 'Slave Internal', style: 'bg-sky-500/20 text-sky-300 border-sky-400/30' },
+  'slave-external': { label: 'Slave External', style: 'bg-amber-500/20 text-amber-300 border-amber-400/30' }
+};
+
 const Dashboard = ({ token, onLogout }) => {
   const [activeTab, setActiveTab] = useState('records');
+  const [serviceInfo, setServiceInfo] = useState(null);
   const [view, setView] = useState('internal');
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [retransferring, setRetransferring] = useState(false);
   const [error, setError] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentRecord, setCurrentRecord] = useState(null);
@@ -40,6 +48,18 @@ const Dashboard = ({ token, onLogout }) => {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
+  const fetchServiceInfo = useCallback(async () => {
+    try {
+      const info = await apiRequest('/api/service/info', { token, onUnauthorized: onLogout });
+      setServiceInfo(info);
+      if (info.allowed_views && info.allowed_views.length > 0) {
+        setView((prev) => (info.allowed_views.includes(prev) ? prev : info.allowed_views[0]));
+      }
+    } catch (err) {
+      notify('error', err.message);
+    }
+  }, [token, onLogout, notify]);
+
   const checkServiceHealth = useCallback(async () => {
     try {
       await apiRequest('/api/service/status', { token, onUnauthorized: onLogout });
@@ -50,10 +70,16 @@ const Dashboard = ({ token, onLogout }) => {
   }, [token, onLogout]);
 
   useEffect(() => {
+    fetchServiceInfo();
     checkServiceHealth();
-  }, [checkServiceHealth]);
+  }, [fetchServiceInfo, checkServiceHealth]);
+
+  const allowedViews = serviceInfo?.allowed_views || ['internal', 'external'];
+  const isSlave = Boolean(serviceInfo?.is_slave);
+  const readOnly = Boolean(serviceInfo?.read_only);
 
   const fetchRecords = useCallback(async () => {
+    if (!serviceInfo) return;
     setLoading(true);
     setError(null);
     try {
@@ -68,25 +94,28 @@ const Dashboard = ({ token, onLogout }) => {
     } finally {
       setLoading(false);
     }
-  }, [view, debouncedQuery, token, onLogout]);
+  }, [serviceInfo, view, debouncedQuery, token, onLogout]);
 
   useEffect(() => {
-    if (activeTab === 'records') {
+    if (activeTab === 'records' && serviceInfo) {
       fetchRecords();
     }
-  }, [activeTab, fetchRecords]);
+  }, [activeTab, serviceInfo, fetchRecords]);
 
   const handleAdd = () => {
+    if (readOnly) return;
     setCurrentRecord(null);
     setIsModalOpen(true);
   };
 
   const handleEdit = (record) => {
+    if (readOnly) return;
     setCurrentRecord(record);
     setIsModalOpen(true);
   };
 
   const handleDelete = async (record) => {
+    if (readOnly) return;
     if (!window.confirm(`Delete ${record.type} record "${record.name}" (${record.content})?`)) return;
     try {
       await apiRequest('/api/record/delete', {
@@ -108,6 +137,7 @@ const Dashboard = ({ token, onLogout }) => {
   };
 
   const handleSave = async (formData) => {
+    if (readOnly) return;
     setSaving(true);
     try {
       let path = '/api/record/add';
@@ -160,6 +190,25 @@ const Dashboard = ({ token, onLogout }) => {
     }
   };
 
+  const handleRetransfer = async () => {
+    setRetransferring(true);
+    try {
+      await apiRequest('/api/service/retransfer', {
+        method: 'POST',
+        token,
+        onUnauthorized: onLogout,
+        body: { view, reverse: false }
+      });
+      notify('success', `Requested zone retransfer from master for ${view} view.`);
+      setServiceStatus('online');
+      setTimeout(() => fetchRecords(), 1000);
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setRetransferring(false);
+    }
+  };
+
   const statusDot =
     serviceStatus === 'online'
       ? 'bg-emerald-400'
@@ -173,6 +222,8 @@ const Dashboard = ({ token, onLogout }) => {
       : serviceStatus === 'offline'
       ? 'BIND9 Offline'
       : 'Checking...';
+
+  const roleBadge = ROLE_BADGE[serviceInfo?.role] || ROLE_BADGE.master;
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col md:flex-row">
@@ -192,6 +243,13 @@ const Dashboard = ({ token, onLogout }) => {
               </div>
             </div>
           </div>
+          {serviceInfo && (
+            <div className="hidden md:block mt-3">
+              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold border ${roleBadge.style}`}>
+                Role: {roleBadge.label}
+              </span>
+            </div>
+          )}
           <button
             onClick={onLogout}
             className="md:hidden px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700"
@@ -255,49 +313,77 @@ const Dashboard = ({ token, onLogout }) => {
                 <div>
                   <h2 className="text-2xl font-bold text-slate-900">DNS Records</h2>
                   <p className="text-sm text-slate-500 mt-0.5">
-                    Manage split-horizon zone records and automatic PTR entries
+                    {isSlave
+                      ? `Read-only ${view} zone synced from master (${serviceInfo?.master_ip || 'configured master'})`
+                      : 'Manage split-horizon zone records and automatic PTR entries'}
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <div className="bg-white rounded-lg border border-slate-200 p-1 flex shadow-sm">
-                    <button
-                      onClick={() => setView('internal')}
-                      className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-                        view === 'internal'
-                          ? 'bg-indigo-600 text-white shadow-sm'
-                          : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      Internal
-                    </button>
-                    <button
-                      onClick={() => setView('external')}
-                      className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-                        view === 'external'
-                          ? 'bg-indigo-600 text-white shadow-sm'
-                          : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      External
-                    </button>
-                  </div>
+                  {allowedViews.length > 1 ? (
+                    <div className="bg-white rounded-lg border border-slate-200 p-1 flex shadow-sm">
+                      <button
+                        onClick={() => setView('internal')}
+                        className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                          view === 'internal'
+                            ? 'bg-indigo-600 text-white shadow-sm'
+                            : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        Internal
+                      </button>
+                      <button
+                        onClick={() => setView('external')}
+                        className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                          view === 'external'
+                            ? 'bg-indigo-600 text-white shadow-sm'
+                            : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        External
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-200 text-slate-700 capitalize">
+                      {view} View (Read-Only)
+                    </span>
+                  )}
 
-                  <button
-                    onClick={handleQuickReload}
-                    className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 shadow-sm transition-colors"
-                  >
-                    Reload Zone
-                  </button>
+                  {isSlave ? (
+                    <button
+                      onClick={handleRetransfer}
+                      disabled={retransferring}
+                      className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 shadow-sm transition-colors"
+                    >
+                      {retransferring ? 'Transferring...' : 'Force Retransfer'}
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        onClick={handleQuickReload}
+                        className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 shadow-sm transition-colors"
+                      >
+                        Reload Zone
+                      </button>
 
-                  <button
-                    onClick={handleAdd}
-                    className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition-colors"
-                  >
-                    + Add Record
-                  </button>
+                      <button
+                        onClick={handleAdd}
+                        className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition-colors"
+                      >
+                        + Add Record
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
+
+              {isSlave && (
+                <div className="mb-5 px-4 py-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs flex items-center justify-between gap-2">
+                  <span>
+                    This server is running in <strong className="font-mono">{serviceInfo?.role}</strong> mode. DNS records are read-only and automatically synchronized from the master server via TSIG-authenticated AXFR/IXFR.
+                  </span>
+                </div>
+              )}
 
               {error && (
                 <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm mb-5">
@@ -312,16 +398,19 @@ const Dashboard = ({ token, onLogout }) => {
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
                 loading={loading}
+                readOnly={readOnly}
               />
 
-              <RecordModal
-                isOpen={isModalOpen}
-                onClose={() => setIsModalOpen(false)}
-                record={currentRecord}
-                onSave={handleSave}
-                view={view}
-                saving={saving}
-              />
+              {!readOnly && (
+                <RecordModal
+                  isOpen={isModalOpen}
+                  onClose={() => setIsModalOpen(false)}
+                  record={currentRecord}
+                  onSave={handleSave}
+                  view={view}
+                  saving={saving}
+                />
+              )}
             </>
           )}
 
@@ -333,7 +422,12 @@ const Dashboard = ({ token, onLogout }) => {
                   Edit BIND9 configuration files with automatic syntax validation and rollback
                 </p>
               </div>
-              <ConfigEditor token={token} onLogout={onLogout} onNotify={notify} />
+              <ConfigEditor
+                token={token}
+                onLogout={onLogout}
+                onNotify={notify}
+                serviceInfo={serviceInfo}
+              />
             </>
           )}
 
@@ -350,6 +444,7 @@ const Dashboard = ({ token, onLogout }) => {
                 onLogout={onLogout}
                 onNotify={notify}
                 onStatusUpdate={setServiceStatus}
+                serviceInfo={serviceInfo}
               />
             </>
           )}

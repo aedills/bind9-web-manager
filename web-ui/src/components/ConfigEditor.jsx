@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { apiRequest } from '../utils/api';
 
-const ConfigEditor = ({ token, onLogout, onNotify }) => {
+const ConfigEditor = ({ token, onLogout, onNotify, serviceInfo }) => {
   const [files, setFiles] = useState([]);
   const [selectedFile, setSelectedFile] = useState(null);
   const [fileMeta, setFileMeta] = useState(null);
@@ -11,6 +11,7 @@ const ConfigEditor = ({ token, onLogout, onNotify }) => {
   const [loadingFile, setLoadingFile] = useState(false);
   const [saving, setSaving] = useState(false);
   const [validating, setValidating] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
   const [autoReconfig, setAutoReconfig] = useState(true);
   const [validationError, setValidationError] = useState(null);
 
@@ -122,9 +123,42 @@ const ConfigEditor = ({ token, onLogout, onNotify }) => {
     }
   };
 
+  const handleRegenerate = async () => {
+    const roleLabel = serviceInfo?.role || 'master';
+    const confirmed = window.confirm(
+      `Regenerate tsig.key, named.conf, named.conf.options, and named.conf.view from environment variables for role "${roleLabel}"? Existing files will be backed up before overwriting.`
+    );
+    if (!confirmed) return;
+
+    setRegenerating(true);
+    setValidationError(null);
+    try {
+      const res = await apiRequest('/api/config/regenerate', {
+        method: 'POST',
+        token,
+        onUnauthorized: onLogout,
+        body: { validate: true, reconfig: autoReconfig }
+      });
+      await fetchFiles();
+      if (selectedFile) {
+        await fetchFileContent(selectedFile);
+      }
+      if (res.reconfig && !res.reconfig.success) {
+        onNotify('warning', `Configs regenerated for ${roleLabel}, but rndc reconfig failed: ${res.reconfig.error}`);
+      } else {
+        onNotify('success', `Configs regenerated from ENV for role "${roleLabel}".`);
+      }
+    } catch (err) {
+      setValidationError(err.message);
+      onNotify('error', err.message);
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <div className="lg:col-span-4 xl:col-span-3">
+      <div className="lg:col-span-4 xl:col-span-3 space-y-4">
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
             <h2 className="text-xs font-semibold text-slate-600 uppercase tracking-wider">BIND9 Config Files</h2>
@@ -169,6 +203,20 @@ const ConfigEditor = ({ token, onLogout, onNotify }) => {
               })
             )}
           </div>
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <p className="text-xs font-semibold text-slate-700 uppercase tracking-wider">ENV Template Sync</p>
+          <p className="text-xs text-slate-500 mt-1">
+            Regenerate configuration files from environment variables for role <span className="font-mono font-semibold text-slate-700">{serviceInfo?.role || 'master'}</span>.
+          </p>
+          <button
+            onClick={handleRegenerate}
+            disabled={regenerating}
+            className="mt-3 w-full px-3 py-2 rounded-lg text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 disabled:opacity-50 transition-colors"
+          >
+            {regenerating ? 'Regenerating...' : 'Regenerate from ENV'}
+          </button>
         </div>
       </div>
 
