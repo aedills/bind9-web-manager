@@ -6,8 +6,9 @@ acl "internal-nets" {
 };
 
 view "internal" {
-    match-clients { internal-nets; };
+    match-clients { !key "external-key"; key "internal-key"; internal-nets; };
     recursion yes;
+    allow-transfer { key "internal-key"; };
 
     include "/etc/bind/named.conf.default-zones";
 
@@ -23,8 +24,9 @@ view "internal" {
 };
 
 view "external" {
-    match-clients { any; };
+    match-clients { !key "internal-key"; key "external-key"; any; };
     recursion no;
+    allow-transfer { key "external-key"; };
 
     zone "contoh.com" {
         type master;

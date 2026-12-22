@@ -1,6 +1,7 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required
 from api.utils.config_manager import ConfigManager
+from api.utils.config_generator import ConfigGenerator
 from api.utils.bind_controller import BindController
 
 configs_bp = Blueprint('configs', __name__)
@@ -43,5 +44,16 @@ def update_config_file(filename):
 @jwt_required()
 def validate_config():
     result = BindController().check_conf()
+    status_code = 200 if result["success"] else 400
+    return jsonify(result), status_code
+
+@configs_bp.route('/regenerate', methods=['POST'])
+@jwt_required()
+def regenerate_config():
+    payload = request.get_json(silent=True) or {}
+    reconfig = bool(payload.get('reconfig', True))
+    validate = bool(payload.get('validate', True))
+
+    result = ConfigGenerator().generate_all(force=True, validate=validate, reconfig=reconfig)
     status_code = 200 if result["success"] else 400
     return jsonify(result), status_code

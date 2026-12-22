@@ -31,6 +31,14 @@ class Config:
         '127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16'
     ).strip()
 
+    TSIG_INTERNAL_KEY_NAME = os.environ.get('TSIG_INTERNAL_KEY_NAME', 'internal-key').strip()
+    TSIG_INTERNAL_SECRET = os.environ.get('TSIG_INTERNAL_SECRET', 'aW50ZXJuYWwtdHNpZy1rZXktZGV2LW9ubHk=').strip()
+    TSIG_EXTERNAL_KEY_NAME = os.environ.get('TSIG_EXTERNAL_KEY_NAME', 'external-key').strip()
+    TSIG_EXTERNAL_SECRET = os.environ.get('TSIG_EXTERNAL_SECRET', 'ZXh0ZXJuYWwtdHNpZy1rZXktZGV2LW9ubHk=').strip()
+
+    AUTO_GENERATE_CONFIG = os.environ.get('AUTO_GENERATE_CONFIG', 'true').lower() == 'true'
+    FORCE_REGENERATE_CONFIG = os.environ.get('FORCE_REGENERATE_CONFIG', 'false').lower() == 'true'
+
     BIND_CONF_DIR = os.environ.get('BIND_CONF_DIR', '/etc/bind')
     CONFIG_BACKUP_DIR = os.environ.get('CONFIG_BACKUP_DIR', '/tmp/bind-backups')
     NAMED_CONF = os.environ.get('NAMED_CONF', os.path.join(BIND_CONF_DIR, 'named.conf'))

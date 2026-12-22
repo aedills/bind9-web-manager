@@ -1,21 +1,51 @@
+x-bind-volumes: &bind-volumes
+  - ${NAMED_CONF_FILE:-./bind/named.conf}:/etc/bind/named.conf
+  - ${NAMED_CONF_OPTIONS_FILE:-./bind/named.conf.options}:/etc/bind/named.conf.options
+  - ${NAMED_CONF_LOCAL_FILE:-./bind/named.conf.local}:/etc/bind/named.conf.local
+  - ${NAMED_CONF_VIEW_FILE:-./bind/named.conf.view}:/etc/bind/named.conf.view
+  - ${NAMED_CONF_DEFAULT_ZONES_FILE:-./bind/named.conf.default-zones}:/etc/bind/named.conf.default-zones
+  - ${RNDC_KEY_FILE:-./bind/rndc.key}:/etc/bind/rndc.key:ro
+  - ${TSIG_KEY_FILE:-./bind/tsig.key}:/etc/bind/tsig.key
+  - ${INTERNAL_ZONE_FILE:-./bind/zones/db.contoh.com.internal}:/data/bind/db.internal
+  - ${EXTERNAL_ZONE_FILE:-./bind/zones/db.contoh.com.external}:/data/bind/db.external
+  - ${INTERNAL_PTR_FILE:-./bind/zones/db.ptr.internal}:/data/bind/db.ptr.internal
+  - ${EXTERNAL_PTR_FILE:-./bind/zones/db.ptr.external}:/data/bind/db.ptr.external
+
+x-bind-env: &bind-env
+  - BIND_ROLE=${BIND_ROLE:-master}
+  - DOMAIN_NAME=${DOMAIN_NAME:-contoh.com}
+  - MASTER_IP=${MASTER_IP:-}
+  - SLAVE_INTERNAL_IP=${SLAVE_INTERNAL_IP:-}
+  - SLAVE_EXTERNAL_IP=${SLAVE_EXTERNAL_IP:-}
+  - INTERNAL_NETS=${INTERNAL_NETS:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+  - TSIG_INTERNAL_KEY_NAME=${TSIG_INTERNAL_KEY_NAME:-internal-key}
+  - TSIG_INTERNAL_SECRET=${TSIG_INTERNAL_SECRET:-aW50ZXJuYWwtdHNpZy1rZXktZGV2LW9ubHk=}
+  - TSIG_EXTERNAL_KEY_NAME=${TSIG_EXTERNAL_KEY_NAME:-external-key}
+  - TSIG_EXTERNAL_SECRET=${TSIG_EXTERNAL_SECRET:-ZXh0ZXJuYWwtdHNpZy1rZXktZGV2LW9ubHk=}
+  - AUTO_GENERATE_CONFIG=${AUTO_GENERATE_CONFIG:-true}
+  - FORCE_REGENERATE_CONFIG=${FORCE_REGENERATE_CONFIG:-false}
+  - INTERNAL_REVERSE_ORIGIN=${INTERNAL_REVERSE_ORIGIN:-12.0.10.in-addr.arpa.}
+  - EXTERNAL_REVERSE_ORIGIN=${EXTERNAL_REVERSE_ORIGIN:-113.0.203.in-addr.arpa.}
+  - TZ=${TZ:-UTC}
+
 services:
+  bind-init:
+    build: ./api
+    command: ["python3", "-m", "api.utils.config_generator"]
+    environment: *bind-env
+    volumes: *bind-volumes
+    restart: "no"
+
   bind9:
     image: internetsystemsconsortium/bind9:9.18
     network_mode: host
     restart: unless-stopped
     environment:
       - TZ=${TZ:-UTC}
-    volumes:
-      - ${NAMED_CONF_FILE:-./bind/named.conf}:/etc/bind/named.conf
-      - ${NAMED_CONF_OPTIONS_FILE:-./bind/named.conf.options}:/etc/bind/named.conf.options
-      - ${NAMED_CONF_LOCAL_FILE:-./bind/named.conf.local}:/etc/bind/named.conf.local
-      - ${NAMED_CONF_VIEW_FILE:-./bind/named.conf.view}:/etc/bind/named.conf.view
-      - ${NAMED_CONF_DEFAULT_ZONES_FILE:-./bind/named.conf.default-zones}:/etc/bind/named.conf.default-zones
-      - ${RNDC_KEY_FILE:-./bind/rndc.key}:/etc/bind/rndc.key:ro
-      - ${INTERNAL_ZONE_FILE:-./bind/zones/db.contoh.com.internal}:/data/bind/db.internal
-      - ${EXTERNAL_ZONE_FILE:-./bind/zones/db.contoh.com.external}:/data/bind/db.external
-      - ${INTERNAL_PTR_FILE:-./bind/zones/db.ptr.internal}:/data/bind/db.ptr.internal
-      - ${EXTERNAL_PTR_FILE:-./bind/zones/db.ptr.external}:/data/bind/db.ptr.external
+    volumes: *bind-volumes
+    depends_on:
+      bind-init:
+        condition: service_completed_successfully
 
   api:
     build: ./api
@@ -25,7 +55,18 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
+      - BIND_ROLE=${BIND_ROLE:-master}
       - DOMAIN_NAME=${DOMAIN_NAME:-contoh.com}
+      - MASTER_IP=${MASTER_IP:-}
+      - SLAVE_INTERNAL_IP=${SLAVE_INTERNAL_IP:-}
+      - SLAVE_EXTERNAL_IP=${SLAVE_EXTERNAL_IP:-}
+      - INTERNAL_NETS=${INTERNAL_NETS:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      - TSIG_INTERNAL_KEY_NAME=${TSIG_INTERNAL_KEY_NAME:-internal-key}
+      - TSIG_INTERNAL_SECRET=${TSIG_INTERNAL_SECRET:-aW50ZXJuYWwtdHNpZy1rZXktZGV2LW9ubHk=}
+      - TSIG_EXTERNAL_KEY_NAME=${TSIG_EXTERNAL_KEY_NAME:-external-key}
+      - TSIG_EXTERNAL_SECRET=${TSIG_EXTERNAL_SECRET:-ZXh0ZXJuYWwtdHNpZy1rZXktZGV2LW9ubHk=}
+      - AUTO_GENERATE_CONFIG=${AUTO_GENERATE_CONFIG:-true}
+      - FORCE_REGENERATE_CONFIG=${FORCE_REGENERATE_CONFIG:-false}
       - INTERNAL_REVERSE_ORIGIN=${INTERNAL_REVERSE_ORIGIN:-12.0.10.in-addr.arpa.}
       - EXTERNAL_REVERSE_ORIGIN=${EXTERNAL_REVERSE_ORIGIN:-113.0.203.in-addr.arpa.}
       - RNDC_HOST=${RNDC_HOST:-host.docker.internal}
@@ -36,17 +77,7 @@ services:
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:-change-me-in-production}
       - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin123}
-    volumes:
-      - ${NAMED_CONF_FILE:-./bind/named.conf}:/etc/bind/named.conf
-      - ${NAMED_CONF_OPTIONS_FILE:-./bind/named.conf.options}:/etc/bind/named.conf.options
-      - ${NAMED_CONF_LOCAL_FILE:-./bind/named.conf.local}:/etc/bind/named.conf.local
-      - ${NAMED_CONF_VIEW_FILE:-./bind/named.conf.view}:/etc/bind/named.conf.view
-      - ${NAMED_CONF_DEFAULT_ZONES_FILE:-./bind/named.conf.default-zones}:/etc/bind/named.conf.default-zones
-      - ${RNDC_KEY_FILE:-./bind/rndc.key}:/etc/bind/rndc.key:ro
-      - ${INTERNAL_ZONE_FILE:-./bind/zones/db.contoh.com.internal}:/data/bind/db.internal
-      - ${EXTERNAL_ZONE_FILE:-./bind/zones/db.contoh.com.external}:/data/bind/db.external
-      - ${INTERNAL_PTR_FILE:-./bind/zones/db.ptr.internal}:/data/bind/db.ptr.internal
-      - ${EXTERNAL_PTR_FILE:-./bind/zones/db.ptr.external}:/data/bind/db.ptr.external
+    volumes: *bind-volumes
     depends_on:
       - bind9
 
