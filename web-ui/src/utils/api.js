@@ -30,7 +30,7 @@ export async function apiRequest(path, { method = 'GET', token, body, onUnauthor
   }
 
   if (!response.ok) {
-    const message = (data && (data.error || data.msg || data.message)) || `Request failed (${response.status})`;
+    const message = (data && (data.error || data.output || data.msg || data.message)) || `Request failed (${response.status})`;
     const err = new Error(message);
     err.data = data;
     err.status = response.status;

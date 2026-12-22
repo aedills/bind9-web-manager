@@ -16,10 +16,13 @@ class BindController:
                 text=True,
                 timeout=timeout
             )
+            stdout = result.stdout.strip()
+            stderr = result.stderr.strip()
+            error_msg = stderr if stderr else (stdout if result.returncode != 0 else "")
             return {
                 "success": result.returncode == 0,
-                "output": result.stdout.strip(),
-                "error": result.stderr.strip()
+                "output": stdout,
+                "error": error_msg
             }
         except FileNotFoundError:
             return {
