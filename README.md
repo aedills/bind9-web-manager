@@ -10,9 +10,10 @@ A web-based management panel for **BIND9** DNS servers packaged with Docker Comp
   - `master`: Full Split-Horizon management (`internal` & `external` views), full CRUD for DNS records, TSIG-authenticated `allow-transfer`, and `also-notify` to slaves.
   - `slave-internal`: Read-only `internal` view synced from master via `internal-key`, with `allow-query` restricted to `INTERNAL_NETS` and one-click `rndc retransfer` / `refresh`.
   - `slave-external`: Read-only `external` view synced from master via `external-key`, with recursion disabled and one-click `rndc retransfer` / `refresh`.
-- **Hybrid Config Generator (*Generate-Once*)**
+- **Hybrid Config & Zone Generator (*Generate-Once*)**
   - On first startup, `bind-init` automatically generates `tsig.key`, `named.conf`, `named.conf.options`, and `named.conf.view` from `.env` if the target files are missing or empty.
-  - Existing files are never overwritten on subsequent restarts, preserving manual edits made in the Config Editor.
+  - On `master` nodes, `bind-init` also automatically creates initial zone files (`db.<DOMAIN_NAME>.internal`, `db.<DOMAIN_NAME>.external`, `db.ptr.internal`, `db.ptr.external`) inside `ZONES_DIR` if they do not exist yet.
+  - Existing files are never overwritten on subsequent restarts, preserving manual edits made in the Config Editor and existing DNS records.
   - Supports explicit regeneration via `FORCE_REGENERATE_CONFIG=true` or the **Regenerate from ENV** button in the Web UI (with automatic backup and rollback).
 - **DNS Record Management & Automatic PTR / SOA**
   - Manage `A`, `AAAA`, `CNAME`, `MX`, `NS`, `TXT`, and `SRV` records with built-in `SOA` protection.
@@ -130,7 +131,8 @@ TSIG_EXTERNAL_SECRET=<same-external-hmac-sha256-secret-as-master>
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `BIND_ROLE` | `master` | Server role: `master`, `slave-internal`, or `slave-external` |
-| `DOMAIN_NAME` | `contoh.com` | Primary managed domain |
+| `DOMAIN_NAME` | `contoh.com` | Primary managed domain (zone files are named `db.<DOMAIN_NAME>.*`) |
+| `ZONES_DIR` | `./bind/zones` | Host directory where all forward and reverse zone files are stored |
 | `TZ` | `UTC` | Timezone for `SOA` serial dates and containers |
 | `MASTER_IP` | *(empty)* | Master DNS IP used by slave nodes for AXFR/IXFR |
 | `SLAVE_INTERNAL_IP` | *(empty)* | Internal slave IP for master `also-notify` |
@@ -149,10 +151,6 @@ TSIG_EXTERNAL_SECRET=<same-external-hmac-sha256-secret-as-master>
 | `NAMED_CONF_DEFAULT_ZONES_FILE` | `./bind/named.conf.default-zones` | Host path to `named.conf.default-zones` |
 | `RNDC_KEY_FILE` | `./bind/rndc.key` | Host path to `rndc.key` (mounted read-only) |
 | `TSIG_KEY_FILE` | `./bind/tsig.key` | Host path to `tsig.key` |
-| `INTERNAL_ZONE_FILE` | `./bind/zones/db.contoh.com.internal` | Host path to internal forward zone file |
-| `EXTERNAL_ZONE_FILE` | `./bind/zones/db.contoh.com.external` | Host path to external forward zone file |
-| `INTERNAL_PTR_FILE` | `./bind/zones/db.ptr.internal` | Host path to internal reverse zone file |
-| `EXTERNAL_PTR_FILE` | `./bind/zones/db.ptr.external` | Host path to external reverse zone file |
 | `INTERNAL_REVERSE_ORIGIN` | `12.0.10.in-addr.arpa.` | Internal reverse zone origin |
 | `EXTERNAL_REVERSE_ORIGIN` | `113.0.203.in-addr.arpa.` | External reverse zone origin |
 | `RNDC_HOST` | `host.docker.internal` | Target host for `rndc` commands |

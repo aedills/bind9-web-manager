@@ -14,7 +14,7 @@ view "internal" {
 
     zone "contoh.com" {
         type master;
-        file "/data/bind/db.internal";
+        file "/data/bind/db.contoh.com.internal";
     };
 
     zone "12.0.10.in-addr.arpa" {
@@ -30,7 +30,7 @@ view "external" {
 
     zone "contoh.com" {
         type master;
-        file "/data/bind/db.external";
+        file "/data/bind/db.contoh.com.external";
     };
 
     zone "113.0.203.in-addr.arpa" {

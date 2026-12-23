@@ -7,8 +7,10 @@ class ConfigGenerator:
     def __init__(self):
         self.role = Config.BIND_ROLE
         self.conf_dir = Config.BIND_CONF_DIR
+        self.data_dir = Config.BIND_DATA_DIR
         self.backup_dir = Config.CONFIG_BACKUP_DIR
         self.domain = Config.DOMAIN_NAME
+        self.origin = Config.DOMAIN_ORIGIN
         self.int_rev = Config.INTERNAL_REVERSE_ORIGIN.rstrip('.')
         self.ext_rev = Config.EXTERNAL_REVERSE_ORIGIN.rstrip('.')
         self.master_ip = Config.MASTER_IP or '127.0.0.1'
@@ -19,6 +21,10 @@ class ConfigGenerator:
         self.int_secret = Config.TSIG_INTERNAL_SECRET
         self.ext_key = Config.TSIG_EXTERNAL_KEY_NAME
         self.ext_secret = Config.TSIG_EXTERNAL_SECRET
+
+    def _today_serial(self):
+        tz = datetime.timezone.utc if Config.TZ.upper() == 'UTC' else None
+        return f"{datetime.datetime.now(tz).strftime('%Y%m%d')}01"
 
     def render_tsig_key(self):
         blocks = []
@@ -160,6 +166,50 @@ class ConfigGenerator:
             '};\n'
         )
 
+    def render_forward_zone(self, ns_ip):
+        serial = self._today_serial()
+        return (
+            f'{self.origin} 86400 IN SOA ns1.{self.origin} admin.{self.origin} {serial} 604800 86400 2419200 86400\n'
+            f'{self.origin} 86400 IN NS ns1.{self.origin}\n'
+            f'ns1.{self.origin} 86400 IN A {ns_ip}\n'
+        )
+
+    def render_reverse_zone(self, rev_origin):
+        serial = self._today_serial()
+        origin = f"{rev_origin.rstrip('.')}."
+        return (
+            f'{origin} 604800 IN SOA ns1.{self.origin} admin.{self.origin} {serial} 604800 86400 2419200 604800\n'
+            f'{origin} 604800 IN NS ns1.{self.origin}\n'
+        )
+
+    def ensure_zone_files(self):
+        os.makedirs(self.data_dir, exist_ok=True)
+        try:
+            os.chmod(self.data_dir, 0o777)
+        except Exception:
+            pass
+
+        if self.role != 'master':
+            return []
+
+        zone_templates = {
+            Config.INTERNAL_RECORD_DB: self.render_forward_zone(self.master_ip if self.master_ip != '127.0.0.1' else '10.0.12.10'),
+            Config.EXTERNAL_RECORD_DB: self.render_forward_zone('203.0.113.10'),
+            Config.INTERNAL_REVERSE_RECORD_DB: self.render_reverse_zone(self.int_rev),
+            Config.EXTERNAL_REVERSE_RECORD_DB: self.render_reverse_zone(self.ext_rev),
+        }
+
+        created = []
+        for path, content in zone_templates.items():
+            exists = os.path.exists(path)
+            is_empty = (not exists) or (os.path.getsize(path) == 0)
+            if is_empty:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.write(content)
+                created.append(os.path.basename(path))
+        return created
+
     def _backup_file(self, filename, path):
         if not os.path.exists(path):
             return None
@@ -178,6 +228,8 @@ class ConfigGenerator:
             return None
 
     def generate_all(self, force=False, validate=False, reconfig=False):
+        zones_created = self.ensure_zone_files()
+
         targets = {
             'tsig.key': self.render_tsig_key(),
             'named.conf': self.render_named_conf(),
@@ -231,6 +283,7 @@ class ConfigGenerator:
             "role": self.role,
             "written": written,
             "skipped": skipped,
+            "zones_created": zones_created,
             "validation": validation,
             "reconfig": reconfig_result
         }
@@ -238,6 +291,9 @@ class ConfigGenerator:
 if __name__ == '__main__':
     if Config.AUTO_GENERATE_CONFIG or Config.FORCE_REGENERATE_CONFIG:
         result = ConfigGenerator().generate_all(force=Config.FORCE_REGENERATE_CONFIG)
-        print(f"bind-init ({result['role']}): written={result['written']} skipped={result['skipped']}")
+        print(
+            f"bind-init ({result['role']}): written={result['written']} "
+            f"skipped={result['skipped']} zones_created={result['zones_created']}"
+        )
     else:
         print("bind-init: AUTO_GENERATE_CONFIG is disabled, skipping")

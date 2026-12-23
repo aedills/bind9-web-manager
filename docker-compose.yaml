@@ -6,10 +6,7 @@ x-bind-volumes: &bind-volumes
   - ${NAMED_CONF_DEFAULT_ZONES_FILE:-./bind/named.conf.default-zones}:/etc/bind/named.conf.default-zones
   - ${RNDC_KEY_FILE:-./bind/rndc.key}:/etc/bind/rndc.key:ro
   - ${TSIG_KEY_FILE:-./bind/tsig.key}:/etc/bind/tsig.key
-  - ${INTERNAL_ZONE_FILE:-./bind/zones/db.contoh.com.internal}:/data/bind/db.internal
-  - ${EXTERNAL_ZONE_FILE:-./bind/zones/db.contoh.com.external}:/data/bind/db.external
-  - ${INTERNAL_PTR_FILE:-./bind/zones/db.ptr.internal}:/data/bind/db.ptr.internal
-  - ${EXTERNAL_PTR_FILE:-./bind/zones/db.ptr.external}:/data/bind/db.ptr.external
+  - ${ZONES_DIR:-./bind/zones}:/data/bind
 
 x-bind-env: &bind-env
   - BIND_ROLE=${BIND_ROLE:-master}

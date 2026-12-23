@@ -40,6 +40,7 @@ class Config:
     FORCE_REGENERATE_CONFIG = os.environ.get('FORCE_REGENERATE_CONFIG', 'false').lower() == 'true'
 
     BIND_CONF_DIR = os.environ.get('BIND_CONF_DIR', '/etc/bind')
+    BIND_DATA_DIR = os.environ.get('BIND_DATA_DIR', '/data/bind')
     CONFIG_BACKUP_DIR = os.environ.get('CONFIG_BACKUP_DIR', '/tmp/bind-backups')
     NAMED_CONF = os.environ.get('NAMED_CONF', os.path.join(BIND_CONF_DIR, 'named.conf'))
     RNDC_KEY = os.environ.get('RNDC_KEY', os.path.join(BIND_CONF_DIR, 'rndc.key'))
@@ -48,11 +49,23 @@ class Config:
     RNDC_PORT = os.environ.get('RNDC_PORT', '953')
     AUTO_RELOAD_ON_CHANGE = os.environ.get('AUTO_RELOAD_ON_CHANGE', 'true').lower() == 'true'
 
-    INTERNAL_RECORD_DB = os.environ.get('INTERNAL_RECORD_DB', '/data/bind/db.internal')
-    EXTERNAL_RECORD_DB = os.environ.get('EXTERNAL_RECORD_DB', '/data/bind/db.external')
+    INTERNAL_RECORD_DB = os.environ.get(
+        'INTERNAL_RECORD_DB',
+        os.path.join(BIND_DATA_DIR, f'db.{DOMAIN_NAME}.internal')
+    )
+    EXTERNAL_RECORD_DB = os.environ.get(
+        'EXTERNAL_RECORD_DB',
+        os.path.join(BIND_DATA_DIR, f'db.{DOMAIN_NAME}.external')
+    )
 
-    INTERNAL_REVERSE_RECORD_DB = os.environ.get('INTERNAL_REVERSE_RECORD_DB', '/data/bind/db.ptr.internal')
-    EXTERNAL_REVERSE_RECORD_DB = os.environ.get('EXTERNAL_REVERSE_RECORD_DB', '/data/bind/db.ptr.external')
+    INTERNAL_REVERSE_RECORD_DB = os.environ.get(
+        'INTERNAL_REVERSE_RECORD_DB',
+        os.path.join(BIND_DATA_DIR, 'db.ptr.internal')
+    )
+    EXTERNAL_REVERSE_RECORD_DB = os.environ.get(
+        'EXTERNAL_REVERSE_RECORD_DB',
+        os.path.join(BIND_DATA_DIR, 'db.ptr.external')
+    )
 
     INTERNAL_REVERSE_ORIGIN = os.environ.get('INTERNAL_REVERSE_ORIGIN', '12.0.10.in-addr.arpa.')
     EXTERNAL_REVERSE_ORIGIN = os.environ.get('EXTERNAL_REVERSE_ORIGIN', '113.0.203.in-addr.arpa.')
