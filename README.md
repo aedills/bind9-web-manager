@@ -11,7 +11,7 @@ A web-based management panel for **BIND9** DNS servers packaged with Docker Comp
   - `slave-internal`: Read-only `internal` view synced from master via `internal-key`, with `allow-query` restricted to `INTERNAL_NETS` and one-click `rndc retransfer` / `refresh`.
   - `slave-external`: Read-only `external` view synced from master via `external-key`, with recursion disabled and one-click `rndc retransfer` / `refresh`.
 - **Hybrid Config & Zone Generator (*Generate-Once*)**
-  - On first startup, `bind-init` automatically generates `tsig.key`, `named.conf`, `named.conf.options`, and `named.conf.view` from `.env` if the target files are missing or empty.
+  - On first startup, `bind-init` automatically generates all BIND9 files (`rndc.key`, `tsig.key`, `named.conf`, `named.conf.options`, `named.conf.local`, `named.conf.view`, `named.conf.default-zones`) inside `CONF_DIR` from `.env` if they are missing or empty.
   - On `master` nodes, `bind-init` also automatically creates initial zone files (`db.<DOMAIN_NAME>.internal`, `db.<DOMAIN_NAME>.external`, `db.ptr.internal`, `db.ptr.external`) inside `ZONES_DIR` if they do not exist yet.
   - Existing files are never overwritten on subsequent restarts, preserving manual edits made in the Config Editor and existing DNS records.
   - Supports explicit regeneration via `FORCE_REGENERATE_CONFIG=true` or the **Regenerate from ENV** button in the Web UI (with automatic backup and rollback).
@@ -48,21 +48,9 @@ A web-based management panel for **BIND9** DNS servers packaged with Docker Comp
 bind9-web-manajement/
 ├── docker-compose.yaml       # Orchestration for bind-init, bind9, api, and web-ui
 ├── .env.example              # Environment variable template
-├── bind/                     # Default BIND9 configuration and zones (contoh.com)
-│   ├── named.conf
-│   ├── named.conf.default-zones
-│   ├── named.conf.local
-│   ├── named.conf.options
-│   ├── named.conf.view
-│   ├── rndc.key
-│   ├── tsig.key
-│   └── zones/
-│       ├── db.contoh.com.internal
-│       ├── db.contoh.com.external
-│       ├── db.ptr.internal
-│       └── db.ptr.external
 ├── api/                      # Flask backend + dnspython + bind9-utils
-└── web-ui/                   # React + Vite + Tailwind CSS + Nginx frontend
+├── web-ui/                   # React + Vite + Tailwind CSS + Nginx frontend
+└── bind/                     # Auto-generated on first run (gitignored: conf/ and zones/)
 ```
 
 ---
@@ -132,25 +120,20 @@ TSIG_EXTERNAL_SECRET=<same-external-hmac-sha256-secret-as-master>
 | :--- | :--- | :--- |
 | `BIND_ROLE` | `master` | Server role: `master`, `slave-internal`, or `slave-external` |
 | `DOMAIN_NAME` | `contoh.com` | Primary managed domain (zone files are named `db.<DOMAIN_NAME>.*`) |
+| `CONF_DIR` | `./bind/conf` | Host directory where `named.conf*`, `rndc.key`, and `tsig.key` are stored |
 | `ZONES_DIR` | `./bind/zones` | Host directory where all forward and reverse zone files are stored |
 | `TZ` | `UTC` | Timezone for `SOA` serial dates and containers |
 | `MASTER_IP` | *(empty)* | Master DNS IP used by slave nodes for AXFR/IXFR |
 | `SLAVE_INTERNAL_IP` | *(empty)* | Internal slave IP for master `also-notify` |
 | `SLAVE_EXTERNAL_IP` | *(empty)* | External slave IP for master `also-notify` |
 | `INTERNAL_NETS` | `127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | Comma-separated CIDR subnets routed to the `internal` view |
+| `RNDC_SECRET` | *(dev placeholder)* | Base64 HMAC-SHA256 secret written to `rndc.key` |
 | `TSIG_INTERNAL_KEY_NAME` | `internal-key` | TSIG key name for internal zone transfers |
 | `TSIG_INTERNAL_SECRET` | *(dev placeholder)* | Base64 HMAC-SHA256 secret for internal transfers |
 | `TSIG_EXTERNAL_KEY_NAME` | `external-key` | TSIG key name for external zone transfers |
 | `TSIG_EXTERNAL_SECRET` | *(dev placeholder)* | Base64 HMAC-SHA256 secret for external transfers |
 | `AUTO_GENERATE_CONFIG` | `true` | Generate missing/empty BIND9 config files on startup |
 | `FORCE_REGENERATE_CONFIG` | `false` | Force overwrite of generated config files on startup |
-| `NAMED_CONF_FILE` | `./bind/named.conf` | Host path to `named.conf` |
-| `NAMED_CONF_OPTIONS_FILE` | `./bind/named.conf.options` | Host path to `named.conf.options` |
-| `NAMED_CONF_LOCAL_FILE` | `./bind/named.conf.local` | Host path to `named.conf.local` |
-| `NAMED_CONF_VIEW_FILE` | `./bind/named.conf.view` | Host path to `named.conf.view` |
-| `NAMED_CONF_DEFAULT_ZONES_FILE` | `./bind/named.conf.default-zones` | Host path to `named.conf.default-zones` |
-| `RNDC_KEY_FILE` | `./bind/rndc.key` | Host path to `rndc.key` (mounted read-only) |
-| `TSIG_KEY_FILE` | `./bind/tsig.key` | Host path to `tsig.key` |
 | `INTERNAL_REVERSE_ORIGIN` | `12.0.10.in-addr.arpa.` | Internal reverse zone origin |
 | `EXTERNAL_REVERSE_ORIGIN` | `113.0.203.in-addr.arpa.` | External reverse zone origin |
 | `RNDC_HOST` | `host.docker.internal` | Target host for `rndc` commands |
@@ -164,7 +147,7 @@ TSIG_EXTERNAL_SECRET=<same-external-hmac-sha256-secret-as-master>
 
 ## Production Deployment Notes (Linux)
 
-1. **Individual File Mapping**: Every configuration and zone file is bind-mounted individually. On a Linux server, point the `*_FILE` variables in `.env` to your host paths (for example `/etc/bind/named.conf`, `/etc/bind/zones/...`).
+1. **Directory Mounting (`CONF_DIR` & `ZONES_DIR`)**: All configuration files live under `CONF_DIR` (mounted to `/etc/bind`) and all zone files live under `ZONES_DIR` (mounted to `/data/bind`). On a Linux server, point them to your preferred host paths (for example `/etc/bind` and `/var/lib/bind`) or leave the defaults (`./bind/conf` and `./bind/zones`) to have `bind-init` generate everything automatically on first startup.
 2. **Split-Horizon & `network_mode: host`**: The `bind9` service uses `network_mode: host` so BIND9 sees real client source IPs without Docker NAT, allowing `internal` and `external` ACL views to match accurately.
 3. **Port 53 Conflict (`systemd-resolved`)**: On Ubuntu/Debian, disable the local stub listener if port `53` is already in use:
    ```bash

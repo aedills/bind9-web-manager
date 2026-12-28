@@ -1,11 +1,5 @@
 x-bind-volumes: &bind-volumes
-  - ${NAMED_CONF_FILE:-./bind/named.conf}:/etc/bind/named.conf
-  - ${NAMED_CONF_OPTIONS_FILE:-./bind/named.conf.options}:/etc/bind/named.conf.options
-  - ${NAMED_CONF_LOCAL_FILE:-./bind/named.conf.local}:/etc/bind/named.conf.local
-  - ${NAMED_CONF_VIEW_FILE:-./bind/named.conf.view}:/etc/bind/named.conf.view
-  - ${NAMED_CONF_DEFAULT_ZONES_FILE:-./bind/named.conf.default-zones}:/etc/bind/named.conf.default-zones
-  - ${RNDC_KEY_FILE:-./bind/rndc.key}:/etc/bind/rndc.key:ro
-  - ${TSIG_KEY_FILE:-./bind/tsig.key}:/etc/bind/tsig.key
+  - ${CONF_DIR:-./bind/conf}:/etc/bind
   - ${ZONES_DIR:-./bind/zones}:/data/bind
 
 x-bind-env: &bind-env
@@ -15,6 +9,7 @@ x-bind-env: &bind-env
   - SLAVE_INTERNAL_IP=${SLAVE_INTERNAL_IP:-}
   - SLAVE_EXTERNAL_IP=${SLAVE_EXTERNAL_IP:-}
   - INTERNAL_NETS=${INTERNAL_NETS:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+  - RNDC_SECRET=${RNDC_SECRET:-c2VjcmV0LWtleS1mb3ItbG9jYWwtZGV2LW9ubHk=}
   - TSIG_INTERNAL_KEY_NAME=${TSIG_INTERNAL_KEY_NAME:-internal-key}
   - TSIG_INTERNAL_SECRET=${TSIG_INTERNAL_SECRET:-aW50ZXJuYWwtdHNpZy1rZXktZGV2LW9ubHk=}
   - TSIG_EXTERNAL_KEY_NAME=${TSIG_EXTERNAL_KEY_NAME:-external-key}
@@ -58,6 +53,7 @@ services:
       - SLAVE_INTERNAL_IP=${SLAVE_INTERNAL_IP:-}
       - SLAVE_EXTERNAL_IP=${SLAVE_EXTERNAL_IP:-}
       - INTERNAL_NETS=${INTERNAL_NETS:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      - RNDC_SECRET=${RNDC_SECRET:-c2VjcmV0LWtleS1mb3ItbG9jYWwtZGV2LW9ubHk=}
       - TSIG_INTERNAL_KEY_NAME=${TSIG_INTERNAL_KEY_NAME:-internal-key}
       - TSIG_INTERNAL_SECRET=${TSIG_INTERNAL_SECRET:-aW50ZXJuYWwtdHNpZy1rZXktZGV2LW9ubHk=}
       - TSIG_EXTERNAL_KEY_NAME=${TSIG_EXTERNAL_KEY_NAME:-external-key}

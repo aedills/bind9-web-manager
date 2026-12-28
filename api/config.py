@@ -35,6 +35,7 @@ class Config:
     TSIG_INTERNAL_SECRET = os.environ.get('TSIG_INTERNAL_SECRET', 'aW50ZXJuYWwtdHNpZy1rZXktZGV2LW9ubHk=').strip()
     TSIG_EXTERNAL_KEY_NAME = os.environ.get('TSIG_EXTERNAL_KEY_NAME', 'external-key').strip()
     TSIG_EXTERNAL_SECRET = os.environ.get('TSIG_EXTERNAL_SECRET', 'ZXh0ZXJuYWwtdHNpZy1rZXktZGV2LW9ubHk=').strip()
+    RNDC_SECRET = os.environ.get('RNDC_SECRET', 'c2VjcmV0LWtleS1mb3ItbG9jYWwtZGV2LW9ubHk=').strip()
 
     AUTO_GENERATE_CONFIG = os.environ.get('AUTO_GENERATE_CONFIG', 'true').lower() == 'true'
     FORCE_REGENERATE_CONFIG = os.environ.get('FORCE_REGENERATE_CONFIG', 'false').lower() == 'true'

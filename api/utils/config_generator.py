@@ -26,6 +26,14 @@ class ConfigGenerator:
         tz = datetime.timezone.utc if Config.TZ.upper() == 'UTC' else None
         return f"{datetime.datetime.now(tz).strftime('%Y%m%d')}01"
 
+    def render_rndc_key(self):
+        return (
+            'key "rndc-key" {\n'
+            '    algorithm hmac-sha256;\n'
+            f'    secret "{Config.RNDC_SECRET}";\n'
+            '};\n'
+        )
+
     def render_tsig_key(self):
         blocks = []
         if self.role in ('master', 'slave-internal'):
@@ -228,9 +236,17 @@ class ConfigGenerator:
             return None
 
     def generate_all(self, force=False, validate=False, reconfig=False):
+        os.makedirs(self.conf_dir, exist_ok=True)
         zones_created = self.ensure_zone_files()
 
+        for optional_file in ('named.conf.local', 'named.conf.default-zones'):
+            opt_path = os.path.join(self.conf_dir, optional_file)
+            if not os.path.exists(opt_path):
+                with open(opt_path, 'w', encoding='utf-8') as f:
+                    f.write('')
+
         targets = {
+            'rndc.key': self.render_rndc_key(),
             'tsig.key': self.render_tsig_key(),
             'named.conf': self.render_named_conf(),
             'named.conf.options': self.render_options(),
