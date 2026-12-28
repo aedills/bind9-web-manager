@@ -1,16 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 
-const CONTENT_HINTS = {
-  A: { placeholder: '10.0.12.20', hint: 'IPv4 address (PTR record will be synced automatically)' },
-  AAAA: { placeholder: '2001:db8::1', hint: 'IPv6 address' },
-  CNAME: { placeholder: 'target.contoh.com.', hint: 'Canonical target hostname (end with a dot for FQDN)' },
-  MX: { placeholder: '10 mail.contoh.com.', hint: 'Priority followed by mail server hostname' },
-  NS: { placeholder: 'ns1.contoh.com.', hint: 'Authoritative nameserver hostname' },
-  TXT: { placeholder: '"v=spf1 ~all"', hint: 'Text value (wrap in quotes if it contains spaces)' },
-  SRV: { placeholder: '10 5 443 target.contoh.com.', hint: 'Priority Weight Port Target' }
-};
+const RecordModal = ({ isOpen, onClose, record, onSave, view, saving, domain }) => {
+  const cleanDomain = (domain || 'contoh.com').replace(/\.+$/, '');
+  const domainOrigin = `${cleanDomain}.`;
 
-const RecordModal = ({ isOpen, onClose, record, onSave, view, saving }) => {
+  const [overwriteName, setOverwriteName] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
     type: 'A',
@@ -18,15 +12,49 @@ const RecordModal = ({ isOpen, onClose, record, onSave, view, saving }) => {
     ttl: 300
   });
 
+  const contentHints = useMemo(() => ({
+    A: { placeholder: '10.0.12.20', hint: 'IPv4 address (PTR record will be synced automatically)' },
+    AAAA: { placeholder: '2001:db8::1', hint: 'IPv6 address' },
+    CNAME: { placeholder: `target.${domainOrigin}`, hint: 'Canonical target hostname (end with a dot for FQDN)' },
+    MX: { placeholder: `10 mail.${domainOrigin}`, hint: 'Priority followed by mail server hostname' },
+    NS: { placeholder: `ns1.${domainOrigin}`, hint: 'Authoritative nameserver hostname' },
+    TXT: { placeholder: '"v=spf1 ~all"', hint: 'Text value (wrap in quotes if it contains spaces)' },
+    SRV: { placeholder: `10 5 443 target.${domainOrigin}`, hint: 'Priority Weight Port Target' }
+  }), [domainOrigin]);
+
   useEffect(() => {
+    if (!isOpen) return;
+
     if (record) {
-      setFormData({
-        name: record.name,
-        type: record.type,
-        content: record.content,
-        ttl: record.ttl || 300
-      });
+      const rawName = (record.name || '').trim();
+      const suffix = `.${domainOrigin}`;
+      if (rawName === '@' || rawName === domainOrigin || rawName === cleanDomain) {
+        setOverwriteName(false);
+        setFormData({
+          name: '@',
+          type: record.type,
+          content: record.content,
+          ttl: record.ttl || 300
+        });
+      } else if (rawName.endsWith(suffix)) {
+        setOverwriteName(false);
+        setFormData({
+          name: rawName.slice(0, -suffix.length),
+          type: record.type,
+          content: record.content,
+          ttl: record.ttl || 300
+        });
+      } else {
+        setOverwriteName(true);
+        setFormData({
+          name: rawName,
+          type: record.type,
+          content: record.content,
+          ttl: record.ttl || 300
+        });
+      }
     } else {
+      setOverwriteName(false);
       setFormData({
         name: '',
         type: 'A',
@@ -34,9 +62,41 @@ const RecordModal = ({ isOpen, onClose, record, onSave, view, saving }) => {
         ttl: 300
       });
     }
-  }, [record, isOpen]);
+  }, [record, isOpen, cleanDomain, domainOrigin]);
 
   if (!isOpen) return null;
+
+  const computeFqdn = (raw, isOverwrite) => {
+    const trimmed = (raw || '').trim();
+    if (isOverwrite) {
+      return trimmed || '—';
+    }
+    if (!trimmed || trimmed === '@') {
+      return domainOrigin;
+    }
+    return `${trimmed.replace(/\.+$/, '')}.${domainOrigin}`;
+  };
+
+  const handleToggleOverwrite = (checked) => {
+    setOverwriteName(checked);
+    setFormData((prev) => {
+      const trimmed = (prev.name || '').trim();
+      if (checked) {
+        if (!trimmed || trimmed === '@') {
+          return { ...prev, name: domainOrigin };
+        }
+        return { ...prev, name: `${trimmed.replace(/\.+$/, '')}.${domainOrigin}` };
+      }
+      const suffix = `.${domainOrigin}`;
+      if (trimmed === domainOrigin || trimmed === cleanDomain) {
+        return { ...prev, name: '@' };
+      }
+      if (trimmed.endsWith(suffix)) {
+        return { ...prev, name: trimmed.slice(0, -suffix.length) };
+      }
+      return prev;
+    });
+  };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -48,17 +108,25 @@ const RecordModal = ({ isOpen, onClose, record, onSave, view, saving }) => {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    const trimmed = (formData.name || '').trim();
+    let finalName = trimmed;
+    if (!overwriteName) {
+      finalName = !trimmed || trimmed === '@' ? '@' : trimmed.replace(/\.+$/, '');
+    }
+
     onSave({
       ...formData,
+      name: finalName,
       ttl: parseInt(formData.ttl, 10) || 300
     });
   };
 
-  const typeMeta = CONTENT_HINTS[formData.type] || { placeholder: 'Record value', hint: '' };
+  const typeMeta = contentHints[formData.type] || { placeholder: 'Record value', hint: '' };
+  const previewFqdn = computeFqdn(formData.name, overwriteName);
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm overflow-y-auto h-full w-full flex items-center justify-center z-50 p-4">
-      <div className="relative w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+      <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
           <div>
             <h3 className="text-base font-semibold text-slate-900">
@@ -111,16 +179,62 @@ const RecordModal = ({ isOpen, onClose, record, onSave, view, saving }) => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Name</label>
-            <input
-              type="text"
-              name="name"
-              value={formData.name}
-              onChange={handleChange}
-              placeholder="@ or subdomain (e.g. app)"
-              className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
-              required
-            />
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                {overwriteName ? 'Full Record Name (FQDN)' : 'Subdomain / Host'}
+              </label>
+              <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={overwriteName}
+                  onChange={(e) => handleToggleOverwrite(e.target.checked)}
+                  className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>Overwrite full domain</span>
+              </label>
+            </div>
+
+            {overwriteName ? (
+              <input
+                type="text"
+                name="name"
+                value={formData.name}
+                onChange={handleChange}
+                placeholder={`sub.${domainOrigin}`}
+                className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                required
+              />
+            ) : (
+              <div className="flex rounded-lg shadow-sm">
+                <input
+                  type="text"
+                  name="name"
+                  value={formData.name}
+                  onChange={handleChange}
+                  placeholder="app or @"
+                  className="block w-full min-w-0 flex-1 rounded-l-lg border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                  required
+                />
+                <span className="inline-flex items-center px-3 rounded-r-lg border border-l-0 border-slate-300 bg-slate-100 text-slate-600 text-xs font-mono select-none">
+                  .{cleanDomain}
+                </span>
+              </div>
+            )}
+
+            <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
+              <span className="text-slate-500 truncate">
+                FQDN: <code className="font-mono font-semibold text-slate-700">{previewFqdn}</code>
+              </span>
+              {!overwriteName && (
+                <button
+                  type="button"
+                  onClick={() => setFormData((prev) => ({ ...prev, name: '@' }))}
+                  className="shrink-0 text-indigo-600 hover:text-indigo-800 font-medium"
+                >
+                  Use @ (root)
+                </button>
+              )}
+            </div>
           </div>
 
           <div>

@@ -409,6 +409,7 @@ const Dashboard = ({ token, onLogout }) => {
                   onSave={handleSave}
                   view={view}
                   saving={saving}
+                  domain={serviceInfo?.domain}
                 />
               )}
             </>
