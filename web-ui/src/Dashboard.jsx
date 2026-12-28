@@ -4,6 +4,7 @@ import RecordModal from './components/RecordModal';
 import ConfigEditor from './components/ConfigEditor';
 import ServicePanel from './components/ServicePanel';
 import { apiRequest } from './utils/api';
+import { showToast, confirmAction } from './utils/swal';
 
 const NAV_ITEMS = [
   { id: 'records', label: 'DNS Records' },
@@ -31,17 +32,10 @@ const Dashboard = ({ token, onLogout }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [serviceStatus, setServiceStatus] = useState('checking');
-  const [toast, setToast] = useState(null);
 
   const notify = useCallback((type, message) => {
-    setToast({ type, message });
+    showToast(type, message);
   }, []);
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 4000);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(searchQuery), 300);
@@ -116,7 +110,13 @@ const Dashboard = ({ token, onLogout }) => {
 
   const handleDelete = async (record) => {
     if (readOnly) return;
-    if (!window.confirm(`Delete ${record.type} record "${record.name}" (${record.content})?`)) return;
+    const confirmed = await confirmAction({
+      title: 'Delete DNS Record?',
+      text: `Remove ${record.type} record "${record.name}" (${record.content}) from ${view} view?`,
+      confirmText: 'Yes, Delete',
+      danger: true
+    });
+    if (!confirmed) return;
     try {
       await apiRequest('/api/record/delete', {
         method: 'POST',
@@ -292,21 +292,6 @@ const Dashboard = ({ token, onLogout }) => {
 
       <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
         <div className="max-w-7xl mx-auto">
-          {toast && (
-            <div className={`mb-5 px-4 py-3 rounded-xl border text-sm font-medium flex items-center justify-between shadow-sm ${
-              toast.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : toast.type === 'warning'
-                ? 'bg-amber-50 border-amber-200 text-amber-800'
-                : 'bg-red-50 border-red-200 text-red-800'
-            }`}>
-              <span>{toast.message}</span>
-              <button onClick={() => setToast(null)} className="ml-4 opacity-70 hover:opacity-100">
-                ✕
-              </button>
-            </div>
-          )}
-
           {activeTab === 'records' && (
             <>
               <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

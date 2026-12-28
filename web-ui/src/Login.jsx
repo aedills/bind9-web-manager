@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { apiRequest } from './utils/api';
+import { showToast } from './utils/swal';
 
 const Login = ({ onLogin }) => {
   const [username, setUsername] = useState('');
@@ -16,9 +17,12 @@ const Login = ({ onLogin }) => {
         method: 'POST',
         body: { username, password }
       });
+      showToast('success', 'Signed in successfully.');
       onLogin(data.access_token);
     } catch (err) {
-      setError(err.message || 'Login failed');
+      const msg = err.message || 'Login failed';
+      setError(msg);
+      showToast('error', msg);
     } finally {
       setLoading(false);
     }

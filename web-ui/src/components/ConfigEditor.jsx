@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { apiRequest } from '../utils/api';
+import { confirmAction } from '../utils/swal';
 
 const ConfigEditor = ({ token, onLogout, onNotify, serviceInfo }) => {
   const [files, setFiles] = useState([]);
@@ -62,10 +63,16 @@ const ConfigEditor = ({ token, onLogout, onNotify, serviceInfo }) => {
 
   const isDirty = content !== originalContent;
 
-  const handleSelectFile = (filename) => {
+  const handleSelectFile = async (filename) => {
     if (filename === selectedFile) return;
-    if (isDirty && !window.confirm('You have unsaved changes. Discard them?')) {
-      return;
+    if (isDirty) {
+      const confirmed = await confirmAction({
+        title: 'Discard Unsaved Changes?',
+        text: `You have unsaved edits in ${selectedFile}. Switch files anyway?`,
+        confirmText: 'Discard',
+        danger: true
+      });
+      if (!confirmed) return;
     }
     setSelectedFile(filename);
   };
@@ -125,9 +132,12 @@ const ConfigEditor = ({ token, onLogout, onNotify, serviceInfo }) => {
 
   const handleRegenerate = async () => {
     const roleLabel = serviceInfo?.role || 'master';
-    const confirmed = window.confirm(
-      `Regenerate tsig.key, named.conf, named.conf.options, and named.conf.view from environment variables for role "${roleLabel}"? Existing files will be backed up before overwriting.`
-    );
+    const confirmed = await confirmAction({
+      title: 'Regenerate Config from ENV?',
+      text: `Overwrite rndc.key, tsig.key, named.conf, named.conf.options, and named.conf.view using environment variables for role "${roleLabel}"? Existing files will be backed up first.`,
+      confirmText: 'Regenerate',
+      danger: false
+    });
     if (!confirmed) return;
 
     setRegenerating(true);
