@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import RecordTable from './components/RecordTable';
 import RecordModal from './components/RecordModal';
+import ServerSettings from './components/ServerSettings';
 import ConfigEditor from './components/ConfigEditor';
 import ServicePanel from './components/ServicePanel';
 import { apiRequest } from './utils/api';
@@ -8,6 +9,7 @@ import { showToast, confirmAction } from './utils/swal';
 
 const NAV_ITEMS = [
   { id: 'records', label: 'DNS Records' },
+  { id: 'settings', label: 'Server Settings' },
   { id: 'configs', label: 'Config Files' },
   { id: 'service', label: 'Service Control' }
 ];
@@ -397,6 +399,22 @@ const Dashboard = ({ token, onLogout }) => {
                   domain={serviceInfo?.domain}
                 />
               )}
+            </>
+          )}
+
+          {activeTab === 'settings' && (
+            <>
+              <div className="mb-6">
+                <h2 className="text-2xl font-bold text-slate-900">Server Settings</h2>
+                <p className="text-sm text-slate-500 mt-0.5">
+                  Configure BIND9 forwarders, resolver policy, cache, and internal ACLs
+                </p>
+              </div>
+              <ServerSettings
+                token={token}
+                onLogout={onLogout}
+                onNotify={notify}
+              />
             </>
           )}
 
