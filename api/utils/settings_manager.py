@@ -12,9 +12,8 @@ def _parse_block_list(content, directive):
     match = re.search(pattern, content, re.DOTALL)
     if not match:
         return None
-    raw = match.group(1)
     items = []
-    for part in raw.split(';'):
+    for part in match.group(1).split(';'):
         item = part.strip()
         if item:
             items.append(item)
@@ -38,6 +37,59 @@ def _parse_acl(content, acl_name):
         if item:
             items.append(item)
     return items
+
+def _find_block_span(text, header_regex):
+    match = re.search(header_regex, text)
+    if not match:
+        return None
+    brace_start = text.find('{', match.start())
+    if brace_start == -1:
+        return None
+    depth = 0
+    idx = brace_start
+    while idx < len(text):
+        ch = text[idx]
+        if ch == '{':
+            depth += 1
+        elif ch == '}':
+            depth -= 1
+            if depth == 0:
+                end = idx + 1
+                while end < len(text) and text[end] in ' \t':
+                    end += 1
+                if end < len(text) and text[end] == ';':
+                    end += 1
+                return (match.start(), end, brace_start + 1, idx)
+        idx += 1
+    return None
+
+def _strip_zone_blocks(view_body):
+    result = view_body
+    while True:
+        span = _find_block_span(result, r'\bzone\s+"[^"]+"\s*\{')
+        if not span:
+            break
+        result = result[:span[0]] + result[span[1]:]
+    return result
+
+def _remove_top_level_directive(view_body, pattern):
+    zones = []
+    temp = view_body
+    idx = 0
+    while True:
+        span = _find_block_span(temp, r'\bzone\s+"[^"]+"\s*\{')
+        if not span:
+            break
+        placeholder = f"__ZONE_BLOCK_{idx}__"
+        zones.append((placeholder, temp[span[0]:span[1]]))
+        temp = temp[:span[0]] + placeholder + temp[span[1]:]
+        idx += 1
+
+    temp = re.sub(pattern, '', temp, flags=re.DOTALL)
+
+    for placeholder, original in zones:
+        temp = temp.replace(placeholder, original, 1)
+    return temp
 
 class SettingsManager:
     def __init__(self):
@@ -65,6 +117,27 @@ class SettingsManager:
         except Exception:
             return None
 
+    def _parse_view_settings(self, view_text, view_name, default_recursion):
+        span = _find_block_span(view_text, rf'\bview\s+"{re.escape(view_name)}"\s*\{{')
+        if not span:
+            return {
+                "recursion": default_recursion,
+                "forwarders": [],
+                "forward_mode": "first",
+                "allow_query": []
+            }
+        body = _strip_zone_blocks(view_text[span[2]:span[3]])
+        rec_val = _parse_scalar(body, 'recursion')
+        fwds = _parse_block_list(body, 'forwarders')
+        fwd_mode = _parse_scalar(body, 'forward') or 'first'
+        aq = _parse_block_list(body, 'allow-query')
+        return {
+            "recursion": (rec_val.lower() == 'yes') if rec_val else default_recursion,
+            "forwarders": fwds if fwds is not None else [],
+            "forward_mode": fwd_mode if fwd_mode in ('first', 'only') else 'first',
+            "allow_query": aq if aq is not None else []
+        }
+
     def get_settings(self):
         options_text = self._read_text(self.options_path)
         view_text = self._read_text(self.view_path)
@@ -79,13 +152,7 @@ class SettingsManager:
         listen_on_v6 = _parse_block_list(options_text, 'listen-on-v6')
         max_cache_size = _parse_scalar(options_text, 'max-cache-size') or 'default'
 
-        internal_nets = _parse_acl(view_text, 'internal-nets') if Config.IS_MASTER else None
-        if Config.IS_MASTER and internal_nets is None:
-            internal_nets = [n.strip() for n in Config.INTERNAL_NETS.split(',') if n.strip()]
-
-        return {
-            "role": Config.BIND_ROLE,
-            "is_master": Config.IS_MASTER,
+        global_cfg = {
             "forwarders": forwarders if forwarders is not None else [],
             "forward_mode": forward_mode if forward_mode in ('first', 'only') else 'first',
             "recursion": (recursion_val.lower() == 'yes') if recursion_val else (Config.BIND_ROLE != 'slave-external'),
@@ -94,8 +161,25 @@ class SettingsManager:
             "minimal_responses": (minimal_val.lower() == 'yes') if minimal_val else False,
             "listen_on": listen_on if listen_on is not None else ['any'],
             "listen_on_v6": listen_on_v6 if listen_on_v6 is not None else ['any'],
-            "max_cache_size": max_cache_size,
-            "internal_nets": internal_nets if internal_nets is not None else []
+            "max_cache_size": max_cache_size
+        }
+
+        internal_nets = _parse_acl(view_text, 'internal-nets') if Config.IS_MASTER else []
+        if Config.IS_MASTER and internal_nets is None:
+            internal_nets = [n.strip() for n in Config.INTERNAL_NETS.split(',') if n.strip()]
+
+        internal_cfg = self._parse_view_settings(view_text, 'internal', True) if Config.IS_MASTER else None
+        if internal_cfg is not None:
+            internal_cfg["internal_nets"] = internal_nets
+
+        external_cfg = self._parse_view_settings(view_text, 'external', False) if Config.IS_MASTER else None
+
+        return {
+            "role": Config.BIND_ROLE,
+            "is_master": Config.IS_MASTER,
+            "global": global_cfg,
+            "internal": internal_cfg,
+            "external": external_cfg
         }
 
     def _render_options(self, data, existing_options):
@@ -148,33 +232,72 @@ class SettingsManager:
             return re.sub(pattern, new_acl, existing_view, count=1, flags=re.DOTALL)
         return new_acl + '\n\n' + existing_view
 
-    def save_settings(self, payload, validate=True, reconfig=True):
-        forwarders = [_clean_item(x) for x in (payload.get('forwarders') or []) if _clean_item(x)]
-        forward_mode = str(payload.get('forward_mode', 'first')).strip().lower()
+    def _update_view_block(self, view_text, view_name, view_cfg):
+        span = _find_block_span(view_text, rf'\bview\s+"{re.escape(view_name)}"\s*\{{')
+        if not span:
+            return view_text
+
+        body = view_text[span[2]:span[3]]
+        body = _remove_top_level_directive(body, r'[ \t]*\brecursion\s+[^;]+;\s*\n?')
+        body = _remove_top_level_directive(body, r'[ \t]*\bforwarders\s*\{[^}]*\}\s*;\s*\n?')
+        body = _remove_top_level_directive(body, r'[ \t]*\bforward\s+[^;]+;\s*\n?')
+        body = _remove_top_level_directive(body, r'[ \t]*\ballow-query\s*\{[^}]*\}\s*;\s*\n?')
+
+        directives = [f'    recursion {"yes" if view_cfg["recursion"] else "no"};']
+        if view_cfg["allow_query"]:
+            aq_str = '; '.join(view_cfg["allow_query"]) + ';'
+            directives.append(f'    allow-query {{ {aq_str} }};')
+        if view_cfg["forwarders"]:
+            fwd_str = '; '.join(view_cfg["forwarders"]) + ';'
+            directives.append(f'    forwarders {{ {fwd_str} }};')
+            directives.append(f'    forward {view_cfg["forward_mode"]};')
+        insert_block = '\n'.join(directives) + '\n'
+
+        mc_match = re.search(r'[ \t]*\bmatch-clients\s*\{[^}]*\}\s*;\s*\n?', body, re.DOTALL)
+        if mc_match:
+            pos = mc_match.end()
+            new_body = body[:pos] + insert_block + body[pos:]
+        else:
+            new_body = '\n' + insert_block + body.lstrip('\n')
+
+        return view_text[:span[2]] + new_body + view_text[span[3]:]
+
+    def _clean_view_payload(self, raw, default_recursion):
+        forwarders = [_clean_item(x) for x in (raw.get('forwarders') or []) if _clean_item(x)]
+        forward_mode = str(raw.get('forward_mode', 'first')).strip().lower()
         if forward_mode not in ('first', 'only'):
-            return {"success": False, "error": "Invalid forward_mode (must be 'first' or 'only')"}, 400
+            return None, "Invalid forward_mode (must be 'first' or 'only')"
+        allow_query = [_clean_item(x) for x in (raw.get('allow_query') or []) if _clean_item(x)]
+        return {
+            "recursion": bool(raw.get('recursion', default_recursion)),
+            "forwarders": forwarders,
+            "forward_mode": forward_mode,
+            "allow_query": allow_query
+        }, None
 
-        recursion = bool(payload.get('recursion', True))
-        dnssec_validation = str(payload.get('dnssec_validation', 'auto')).strip().lower()
+    def save_settings(self, payload, validate=True, reconfig=True):
+        raw_global = payload.get('global') if isinstance(payload.get('global'), dict) else payload
+
+        forwarders = [_clean_item(x) for x in (raw_global.get('forwarders') or []) if _clean_item(x)]
+        forward_mode = str(raw_global.get('forward_mode', 'first')).strip().lower()
+        if forward_mode not in ('first', 'only'):
+            return {"success": False, "error": "Invalid global forward_mode"}, 400
+
+        recursion = bool(raw_global.get('recursion', True))
+        dnssec_validation = str(raw_global.get('dnssec_validation', 'auto')).strip().lower()
         if dnssec_validation not in ('auto', 'yes', 'no'):
-            return {"success": False, "error": "Invalid dnssec_validation (must be 'auto', 'yes', or 'no')"}, 400
+            return {"success": False, "error": "Invalid dnssec_validation"}, 400
 
-        allow_query = [_clean_item(x) for x in (payload.get('allow_query') or ['any']) if _clean_item(x)]
+        allow_query = [_clean_item(x) for x in (raw_global.get('allow_query') or ['any']) if _clean_item(x)]
         if not allow_query:
-            return {"success": False, "error": "allow_query cannot be empty"}, 400
+            return {"success": False, "error": "Global allow_query cannot be empty"}, 400
 
-        minimal_responses = bool(payload.get('minimal_responses', False))
-        listen_on = [_clean_item(x) for x in (payload.get('listen_on') or ['any']) if _clean_item(x)] or ['any']
-        listen_on_v6 = [_clean_item(x) for x in (payload.get('listen_on_v6') or ['any']) if _clean_item(x)] or ['any']
-        max_cache_size = _clean_item(payload.get('max_cache_size', 'default')) or 'default'
+        minimal_responses = bool(raw_global.get('minimal_responses', False))
+        listen_on = [_clean_item(x) for x in (raw_global.get('listen_on') or ['any']) if _clean_item(x)] or ['any']
+        listen_on_v6 = [_clean_item(x) for x in (raw_global.get('listen_on_v6') or ['any']) if _clean_item(x)] or ['any']
+        max_cache_size = _clean_item(raw_global.get('max_cache_size', 'default')) or 'default'
 
-        internal_nets = None
-        if Config.IS_MASTER and 'internal_nets' in payload:
-            internal_nets = [_clean_item(x) for x in (payload.get('internal_nets') or []) if _clean_item(x)]
-            if not internal_nets:
-                return {"success": False, "error": "internal_nets cannot be empty on master"}, 400
-
-        cleaned = {
+        cleaned_global = {
             "forwarders": forwarders,
             "forward_mode": forward_mode,
             "recursion": recursion,
@@ -186,18 +309,44 @@ class SettingsManager:
             "max_cache_size": max_cache_size
         }
 
+        internal_cfg = None
+        internal_nets = None
+        external_cfg = None
+
+        if Config.IS_MASTER:
+            if isinstance(payload.get('internal'), dict):
+                raw_int = payload['internal']
+                internal_cfg, err = self._clean_view_payload(raw_int, True)
+                if err:
+                    return {"success": False, "error": f"Internal view: {err}"}, 400
+                if 'internal_nets' in raw_int:
+                    internal_nets = [_clean_item(x) for x in (raw_int.get('internal_nets') or []) if _clean_item(x)]
+                    if not internal_nets:
+                        return {"success": False, "error": "internal_nets cannot be empty on master"}, 400
+
+            if isinstance(payload.get('external'), dict):
+                external_cfg, err = self._clean_view_payload(payload['external'], False)
+                if err:
+                    return {"success": False, "error": f"External view: {err}"}, 400
+
         prev_options = self._read_text(self.options_path)
         prev_view = self._read_text(self.view_path)
 
         self._save_backup('named.conf.options', prev_options)
-        new_options = self._render_options(cleaned, prev_options)
+        new_options = self._render_options(cleaned_global, prev_options)
 
-        view_updated = False
         new_view = prev_view
-        if internal_nets is not None and prev_view:
-            self._save_backup('named.conf.view', prev_view)
-            new_view = self._update_internal_nets(prev_view, internal_nets)
-            view_updated = (new_view != prev_view)
+        view_updated = False
+        if Config.IS_MASTER and prev_view:
+            if internal_nets is not None:
+                new_view = self._update_internal_nets(new_view, internal_nets)
+            if internal_cfg is not None:
+                new_view = self._update_view_block(new_view, 'internal', internal_cfg)
+            if external_cfg is not None:
+                new_view = self._update_view_block(new_view, 'external', external_cfg)
+            if new_view != prev_view:
+                self._save_backup('named.conf.view', prev_view)
+                view_updated = True
 
         try:
             with open(self.options_path, 'w', encoding='utf-8') as f:
