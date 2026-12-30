@@ -7,6 +7,7 @@ from api.routes.service import service_bp
 from api.routes.configs import configs_bp
 from api.routes.settings import settings_bp
 from api.routes.rpz import rpz_bp
+from api.routes.nodes import nodes_bp
 from api.config import Config
 
 def create_app():
@@ -22,6 +23,7 @@ def create_app():
     app.register_blueprint(configs_bp, url_prefix='/api/config')
     app.register_blueprint(settings_bp, url_prefix='/api/settings')
     app.register_blueprint(rpz_bp, url_prefix='/api/rpz')
+    app.register_blueprint(nodes_bp, url_prefix='/api/nodes')
 
     return app
 
