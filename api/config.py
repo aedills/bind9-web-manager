@@ -1,40 +1,47 @@
 import os
 
-VALID_ROLES = ('master', 'slave-internal', 'slave-external')
+VALID_ROLES = ('primary', 'node-internal', 'node-external')
+
+ROLE_ALIASES = {
+    'master': 'primary',
+    'slave-internal': 'node-internal',
+    'slave-external': 'node-external',
+}
 
 def _resolve_role():
-    role = os.environ.get('BIND_ROLE', 'master').strip().lower()
-    return role if role in VALID_ROLES else 'master'
+    raw = os.environ.get('BIND_ROLE', 'primary').strip().lower()
+    mapped = ROLE_ALIASES.get(raw, raw)
+    return mapped if mapped in VALID_ROLES else 'primary'
 
 def _allowed_views(role):
-    if role == 'slave-internal':
+    if role == 'node-internal':
         return ['internal']
-    if role == 'slave-external':
+    if role == 'node-external':
         return ['external']
     return ['internal', 'external']
 
 class Config:
     BIND_ROLE = _resolve_role()
-    IS_MASTER = BIND_ROLE == 'master'
-    IS_SLAVE = BIND_ROLE in ('slave-internal', 'slave-external')
+    IS_PRIMARY = BIND_ROLE == 'primary'
+    IS_NODE = BIND_ROLE in ('node-internal', 'node-external')
+    IS_MASTER = IS_PRIMARY
+    IS_SLAVE = IS_NODE
     ALLOWED_VIEWS = _allowed_views(BIND_ROLE)
 
     DOMAIN_NAME = os.environ.get('DOMAIN_NAME', 'contoh.com').rstrip('.')
     DOMAIN_ORIGIN = f"{DOMAIN_NAME}."
     TZ = os.environ.get('TZ', 'UTC')
 
-    MASTER_IP = os.environ.get('MASTER_IP', '').strip()
-    SLAVE_INTERNAL_IP = os.environ.get('SLAVE_INTERNAL_IP', '').strip()
-    SLAVE_EXTERNAL_IP = os.environ.get('SLAVE_EXTERNAL_IP', '').strip()
-    INTERNAL_NETS = os.environ.get(
-        'INTERNAL_NETS',
-        '127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16'
-    ).strip()
+    PRIMARY_IP = os.environ.get('PRIMARY_IP', os.environ.get('MASTER_IP', '')).strip()
+    PRIMARY_API_URL = os.environ.get('PRIMARY_API_URL', '').strip().rstrip('/')
+    NODE_NAME = os.environ.get('NODE_NAME', '').strip()
+    NODE_IP = os.environ.get('NODE_IP', '').strip()
+    CLUSTER_TOKEN = os.environ.get('CLUSTER_TOKEN', '').strip()
 
-    TSIG_INTERNAL_KEY_NAME = os.environ.get('TSIG_INTERNAL_KEY_NAME', 'internal-key').strip()
-    TSIG_INTERNAL_SECRET = os.environ.get('TSIG_INTERNAL_SECRET', 'aW50ZXJuYWwtdHNpZy1rZXktZGV2LW9ubHk=').strip()
-    TSIG_EXTERNAL_KEY_NAME = os.environ.get('TSIG_EXTERNAL_KEY_NAME', 'external-key').strip()
-    TSIG_EXTERNAL_SECRET = os.environ.get('TSIG_EXTERNAL_SECRET', 'ZXh0ZXJuYWwtdHNpZy1rZXktZGV2LW9ubHk=').strip()
+    DEFAULT_INTERNAL_NETS = ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']
+
+    TSIG_KEY_NAME = os.environ.get('TSIG_KEY_NAME', '').strip()
+    TSIG_SECRET = os.environ.get('TSIG_SECRET', '').strip()
     RNDC_SECRET = os.environ.get('RNDC_SECRET', 'c2VjcmV0LWtleS1mb3ItbG9jYWwtZGV2LW9ubHk=').strip()
 
     AUTO_GENERATE_CONFIG = os.environ.get('AUTO_GENERATE_CONFIG', 'true').lower() == 'true'
@@ -46,6 +53,7 @@ class Config:
     NAMED_CONF = os.environ.get('NAMED_CONF', os.path.join(BIND_CONF_DIR, 'named.conf'))
     RNDC_KEY = os.environ.get('RNDC_KEY', os.path.join(BIND_CONF_DIR, 'rndc.key'))
     TSIG_KEY = os.environ.get('TSIG_KEY', os.path.join(BIND_CONF_DIR, 'tsig.key'))
+    NODES_STATE_FILE = os.environ.get('NODES_STATE_FILE', os.path.join(BIND_DATA_DIR, 'nodes.json'))
     RNDC_HOST = os.environ.get('RNDC_HOST', 'host.docker.internal')
     RNDC_PORT = os.environ.get('RNDC_PORT', '953')
     AUTO_RELOAD_ON_CHANGE = os.environ.get('AUTO_RELOAD_ON_CHANGE', 'true').lower() == 'true'

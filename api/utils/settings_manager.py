@@ -155,7 +155,7 @@ class SettingsManager:
         global_cfg = {
             "forwarders": forwarders if forwarders is not None else [],
             "forward_mode": forward_mode if forward_mode in ('first', 'only') else 'first',
-            "recursion": (recursion_val.lower() == 'yes') if recursion_val else (Config.BIND_ROLE != 'slave-external'),
+            "recursion": (recursion_val.lower() == 'yes') if recursion_val else (Config.BIND_ROLE != 'node-external'),
             "dnssec_validation": dnssec_val if dnssec_val in ('auto', 'yes', 'no') else 'auto',
             "allow_query": allow_query if allow_query is not None else ['any'],
             "minimal_responses": (minimal_val.lower() == 'yes') if minimal_val else False,
@@ -164,9 +164,9 @@ class SettingsManager:
             "max_cache_size": max_cache_size
         }
 
-        internal_nets = _parse_acl(view_text, 'internal-nets') if Config.IS_MASTER else []
-        if Config.IS_MASTER and internal_nets is None:
-            internal_nets = [n.strip() for n in Config.INTERNAL_NETS.split(',') if n.strip()]
+        internal_nets = _parse_acl(view_text, 'internal-nets') if Config.IS_PRIMARY else []
+        if Config.IS_PRIMARY and internal_nets is None:
+            internal_nets = list(Config.DEFAULT_INTERNAL_NETS)
 
         internal_cfg = self._parse_view_settings(view_text, 'internal', True) if Config.IS_MASTER else None
         if internal_cfg is not None:

@@ -6,16 +6,16 @@ from api.utils.rpz_manager import RpzManager
 rpz_bp = Blueprint('rpz', __name__)
 
 def _check_rpz_available():
-    if Config.BIND_ROLE == 'slave-external':
-        return jsonify({"success": False, "error": "Domain filtering (RPZ) is not enabled on slave-external"}), 403
+    if Config.BIND_ROLE == 'node-external':
+        return jsonify({"success": False, "error": "Domain filtering (RPZ) is not enabled on external nodes"}), 403
     return None
 
 def _check_rpz_writable():
     avail_err = _check_rpz_available()
     if avail_err:
         return avail_err
-    if Config.IS_SLAVE:
-        return jsonify({"success": False, "error": "RPZ rules are read-only on slave-internal. Manage them on the master server."}), 403
+    if Config.IS_NODE:
+        return jsonify({"success": False, "error": "RPZ rules are read-only on secondary nodes. Manage them on the primary server."}), 403
     return None
 
 @rpz_bp.route('/status', methods=['GET'])

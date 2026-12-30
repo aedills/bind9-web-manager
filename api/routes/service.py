@@ -19,14 +19,20 @@ def _resolve_zone_target(view, reverse=False):
 def service_info():
     return jsonify({
         "role": Config.BIND_ROLE,
-        "is_master": Config.IS_MASTER,
-        "is_slave": Config.IS_SLAVE,
-        "read_only": Config.IS_SLAVE,
+        "is_primary": Config.IS_PRIMARY,
+        "is_node": Config.IS_NODE,
+        "is_master": Config.IS_PRIMARY,
+        "is_slave": Config.IS_NODE,
+        "read_only": Config.IS_NODE,
         "allowed_views": Config.ALLOWED_VIEWS,
         "domain": Config.DOMAIN_NAME,
         "internal_reverse_origin": Config.INTERNAL_REVERSE_ORIGIN,
         "external_reverse_origin": Config.EXTERNAL_REVERSE_ORIGIN,
-        "master_ip": Config.MASTER_IP
+        "primary_ip": Config.PRIMARY_IP,
+        "master_ip": Config.PRIMARY_IP,
+        "node_name": Config.NODE_NAME,
+        "node_ip": Config.NODE_IP,
+        "cluster_enabled": bool(Config.CLUSTER_TOKEN)
     }), 200
 
 @service_bp.route('/status', methods=['GET'])

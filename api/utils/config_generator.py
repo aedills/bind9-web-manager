@@ -1,26 +1,36 @@
 import os
+import json
 import datetime
 from api.config import Config
 from api.utils.bind_controller import BindController
 
 class ConfigGenerator:
-    def __init__(self):
+    def __init__(self, overrides=None):
+        ov = overrides or {}
         self.role = Config.BIND_ROLE
         self.conf_dir = Config.BIND_CONF_DIR
         self.data_dir = Config.BIND_DATA_DIR
         self.backup_dir = Config.CONFIG_BACKUP_DIR
-        self.domain = Config.DOMAIN_NAME
-        self.origin = Config.DOMAIN_ORIGIN
-        self.int_rev = Config.INTERNAL_REVERSE_ORIGIN.rstrip('.')
-        self.ext_rev = Config.EXTERNAL_REVERSE_ORIGIN.rstrip('.')
-        self.master_ip = Config.MASTER_IP or '127.0.0.1'
-        self.slave_int_ip = Config.SLAVE_INTERNAL_IP
-        self.slave_ext_ip = Config.SLAVE_EXTERNAL_IP
-        self.internal_nets = [n.strip() for n in Config.INTERNAL_NETS.split(',') if n.strip()]
-        self.int_key = Config.TSIG_INTERNAL_KEY_NAME
-        self.int_secret = Config.TSIG_INTERNAL_SECRET
-        self.ext_key = Config.TSIG_EXTERNAL_KEY_NAME
-        self.ext_secret = Config.TSIG_EXTERNAL_SECRET
+        self.domain = ov.get('domain', Config.DOMAIN_NAME).rstrip('.')
+        self.origin = f"{self.domain}."
+        self.int_rev = ov.get('internal_reverse_origin', Config.INTERNAL_REVERSE_ORIGIN).rstrip('.')
+        self.ext_rev = ov.get('external_reverse_origin', Config.EXTERNAL_REVERSE_ORIGIN).rstrip('.')
+        self.primary_ip = ov.get('primary_ip', Config.PRIMARY_IP) or '127.0.0.1'
+        self.internal_nets = ov.get('internal_nets') or list(Config.DEFAULT_INTERNAL_NETS)
+        self.tsig_key_name = ov.get('tsig_key_name', Config.TSIG_KEY_NAME)
+        self.tsig_secret = ov.get('tsig_secret', Config.TSIG_SECRET)
+        self.int_db = os.path.join(self.data_dir, f'db.{self.domain}.internal')
+        self.ext_db = os.path.join(self.data_dir, f'db.{self.domain}.external')
+
+    def _load_registered_nodes(self):
+        if not os.path.exists(Config.NODES_STATE_FILE):
+            return []
+        try:
+            with open(Config.NODES_STATE_FILE, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            return data if isinstance(data, list) else []
+        except Exception:
+            return []
 
     def _today_serial(self):
         tz = datetime.timezone.utc if Config.TZ.upper() == 'UTC' else None
@@ -35,22 +45,29 @@ class ConfigGenerator:
         )
 
     def render_tsig_key(self):
-        blocks = []
-        if self.role in ('master', 'slave-internal'):
-            blocks.append(
-                f'key "{self.int_key}" {{\n'
-                f'    algorithm hmac-sha256;\n'
-                f'    secret "{self.int_secret}";\n'
-                f'}};\n'
+        if self.role == 'primary':
+            nodes = self._load_registered_nodes()
+            blocks = []
+            for node in nodes:
+                kname = node.get('tsig_key_name')
+                ksec = node.get('tsig_secret')
+                if kname and ksec:
+                    blocks.append(
+                        f'key "{kname}" {{\n'
+                        '    algorithm hmac-sha256;\n'
+                        f'    secret "{ksec}";\n'
+                        '};\n'
+                    )
+            return '\n'.join(blocks)
+
+        if self.tsig_key_name and self.tsig_secret:
+            return (
+                f'key "{self.tsig_key_name}" {{\n'
+                '    algorithm hmac-sha256;\n'
+                f'    secret "{self.tsig_secret}";\n'
+                '};\n'
             )
-        if self.role in ('master', 'slave-external'):
-            blocks.append(
-                f'key "{self.ext_key}" {{\n'
-                f'    algorithm hmac-sha256;\n'
-                f'    secret "{self.ext_secret}";\n'
-                f'}};\n'
-            )
-        return '\n'.join(blocks)
+        return ''
 
     def render_named_conf(self):
         return (
@@ -65,7 +82,7 @@ class ConfigGenerator:
         )
 
     def render_options(self):
-        if self.role == 'slave-internal':
+        if self.role == 'node-internal':
             nets = '; '.join(self.internal_nets) + ';'
             return (
                 'options {\n'
@@ -79,7 +96,7 @@ class ConfigGenerator:
                 '    response-policy { zone "rpz.allow"; zone "rpz.custom"; zone "rpz.ads"; };\n'
                 '};\n'
             )
-        if self.role == 'slave-external':
+        if self.role == 'node-external':
             return (
                 'options {\n'
                 '    directory "/var/cache/bind";\n'
@@ -102,111 +119,148 @@ class ConfigGenerator:
             '};\n'
         )
 
+    def _primary_ref(self):
+        if self.tsig_key_name:
+            return f'{self.primary_ip} key "{self.tsig_key_name}"'
+        return self.primary_ip
+
     def render_view(self):
-        if self.role == 'slave-internal':
+        if self.role == 'node-internal':
+            pref = self._primary_ref()
             return (
                 'include "/etc/bind/named.conf.default-zones";\n\n'
                 f'zone "{self.domain}" {{\n'
-                '    type slave;\n'
+                '    type secondary;\n'
                 '    masterfile-format text;\n'
-                f'    file "{Config.INTERNAL_RECORD_DB}";\n'
-                f'    masters {{ {self.master_ip} key "{self.int_key}"; }};\n'
+                f'    file "{self.int_db}";\n'
+                f'    primaries {{ {pref}; }};\n'
                 '};\n\n'
                 f'zone "{self.int_rev}" {{\n'
-                '    type slave;\n'
+                '    type secondary;\n'
                 '    masterfile-format text;\n'
                 f'    file "{Config.INTERNAL_REVERSE_RECORD_DB}";\n'
-                f'    masters {{ {self.master_ip} key "{self.int_key}"; }};\n'
+                f'    primaries {{ {pref}; }};\n'
                 '};\n\n'
                 'zone "rpz.allow" {\n'
-                '    type slave;\n'
+                '    type secondary;\n'
                 '    masterfile-format text;\n'
                 f'    file "{Config.RPZ_ALLOW_DB}";\n'
-                f'    masters {{ {self.master_ip} key "{self.int_key}"; }};\n'
+                f'    primaries {{ {pref}; }};\n'
                 '    allow-query { none; };\n'
                 '};\n\n'
                 'zone "rpz.custom" {\n'
-                '    type slave;\n'
+                '    type secondary;\n'
                 '    masterfile-format text;\n'
                 f'    file "{Config.RPZ_CUSTOM_DB}";\n'
-                f'    masters {{ {self.master_ip} key "{self.int_key}"; }};\n'
+                f'    primaries {{ {pref}; }};\n'
                 '    allow-query { none; };\n'
                 '};\n\n'
                 'zone "rpz.ads" {\n'
-                '    type slave;\n'
+                '    type secondary;\n'
                 '    masterfile-format text;\n'
                 f'    file "{Config.RPZ_ADS_DB}";\n'
-                f'    masters {{ {self.master_ip} key "{self.int_key}"; }};\n'
+                f'    primaries {{ {pref}; }};\n'
                 '    allow-query { none; };\n'
                 '};\n'
             )
 
-        if self.role == 'slave-external':
+        if self.role == 'node-external':
+            pref = self._primary_ref()
             return (
                 f'zone "{self.domain}" {{\n'
-                '    type slave;\n'
+                '    type secondary;\n'
                 '    masterfile-format text;\n'
-                f'    file "{Config.EXTERNAL_RECORD_DB}";\n'
-                f'    masters {{ {self.master_ip} key "{self.ext_key}"; }};\n'
+                f'    file "{self.ext_db}";\n'
+                f'    primaries {{ {pref}; }};\n'
                 '};\n\n'
                 f'zone "{self.ext_rev}" {{\n'
-                '    type slave;\n'
+                '    type secondary;\n'
                 '    masterfile-format text;\n'
                 f'    file "{Config.EXTERNAL_REVERSE_RECORD_DB}";\n'
-                f'    masters {{ {self.master_ip} key "{self.ext_key}"; }};\n'
+                f'    primaries {{ {pref}; }};\n'
                 '};\n'
             )
 
+        nodes = self._load_registered_nodes()
+        int_nodes = [n for n in nodes if n.get('role') == 'node-internal']
+        ext_nodes = [n for n in nodes if n.get('role') == 'node-external']
+
+        int_mc_parts = [f'!key "{n["tsig_key_name"]}"' for n in ext_nodes if n.get('tsig_key_name')]
+        int_mc_parts += [f'key "{n["tsig_key_name"]}"' for n in int_nodes if n.get('tsig_key_name')]
+        int_mc_parts.append('internal-nets')
+        int_mc = '; '.join(int_mc_parts) + ';'
+
+        ext_mc_parts = [f'!key "{n["tsig_key_name"]}"' for n in int_nodes if n.get('tsig_key_name')]
+        ext_mc_parts += [f'key "{n["tsig_key_name"]}"' for n in ext_nodes if n.get('tsig_key_name')]
+        ext_mc_parts.append('any')
+        ext_mc = '; '.join(ext_mc_parts) + ';'
+
+        int_transfer = (
+            '; '.join(f'key "{n["tsig_key_name"]}"' for n in int_nodes if n.get('tsig_key_name')) + ';'
+            if int_nodes else 'none;'
+        )
+        ext_transfer = (
+            '; '.join(f'key "{n["tsig_key_name"]}"' for n in ext_nodes if n.get('tsig_key_name')) + ';'
+            if ext_nodes else 'none;'
+        )
+
+        int_notify = (
+            '    also-notify { ' + '; '.join(f'{n["ip"]} key "{n["tsig_key_name"]}"' for n in int_nodes if n.get('ip') and n.get('tsig_key_name')) + '; };\n'
+            if int_nodes else ''
+        )
+        ext_notify = (
+            '    also-notify { ' + '; '.join(f'{n["ip"]} key "{n["tsig_key_name"]}"' for n in ext_nodes if n.get('ip') and n.get('tsig_key_name')) + '; };\n'
+            if ext_nodes else ''
+        )
+
         acl_entries = '\n'.join(f'    {net};' for net in self.internal_nets)
-        int_notify = f'    also-notify {{ {self.slave_int_ip} key "{self.int_key}"; }};\n' if self.slave_int_ip else ''
-        ext_notify = f'    also-notify {{ {self.slave_ext_ip} key "{self.ext_key}"; }};\n' if self.slave_ext_ip else ''
 
         return (
             'acl "internal-nets" {\n'
             f'{acl_entries}\n'
             '};\n\n'
             'view "internal" {\n'
-            f'    match-clients {{ !key "{self.ext_key}"; key "{self.int_key}"; internal-nets; }};\n'
+            f'    match-clients {{ {int_mc} }};\n'
             '    recursion yes;\n'
-            f'    allow-transfer {{ key "{self.int_key}"; }};\n'
+            f'    allow-transfer {{ {int_transfer} }};\n'
             f'{int_notify}'
             '    response-policy { zone "rpz.allow"; zone "rpz.custom"; zone "rpz.ads"; };\n\n'
             '    include "/etc/bind/named.conf.default-zones";\n\n'
             f'    zone "{self.domain}" {{\n'
-            '        type master;\n'
-            f'        file "{Config.INTERNAL_RECORD_DB}";\n'
+            '        type primary;\n'
+            f'        file "{self.int_db}";\n'
             '    };\n\n'
             f'    zone "{self.int_rev}" {{\n'
-            '        type master;\n'
+            '        type primary;\n'
             f'        file "{Config.INTERNAL_REVERSE_RECORD_DB}";\n'
             '    };\n\n'
             '    zone "rpz.allow" {\n'
-            '        type master;\n'
+            '        type primary;\n'
             f'        file "{Config.RPZ_ALLOW_DB}";\n'
             '        allow-query { none; };\n'
             '    };\n\n'
             '    zone "rpz.custom" {\n'
-            '        type master;\n'
+            '        type primary;\n'
             f'        file "{Config.RPZ_CUSTOM_DB}";\n'
             '        allow-query { none; };\n'
             '    };\n\n'
             '    zone "rpz.ads" {\n'
-            '        type master;\n'
+            '        type primary;\n'
             f'        file "{Config.RPZ_ADS_DB}";\n'
             '        allow-query { none; };\n'
             '    };\n'
             '};\n\n'
             'view "external" {\n'
-            f'    match-clients {{ !key "{self.int_key}"; key "{self.ext_key}"; any; }};\n'
+            f'    match-clients {{ {ext_mc} }};\n'
             '    recursion no;\n'
-            f'    allow-transfer {{ key "{self.ext_key}"; }};\n'
+            f'    allow-transfer {{ {ext_transfer} }};\n'
             f'{ext_notify}\n'
             f'    zone "{self.domain}" {{\n'
-            '        type master;\n'
-            f'        file "{Config.EXTERNAL_RECORD_DB}";\n'
+            '        type primary;\n'
+            f'        file "{self.ext_db}";\n'
             '    };\n\n'
             f'    zone "{self.ext_rev}" {{\n'
-            '        type master;\n'
+            '        type primary;\n'
             f'        file "{Config.EXTERNAL_REVERSE_RECORD_DB}";\n'
             '    };\n'
             '};\n'
@@ -243,13 +297,13 @@ class ConfigGenerator:
         except Exception:
             pass
 
-        if self.role != 'master':
+        if self.role != 'primary':
             return []
 
         empty_rpz = self.render_empty_rpz_zone()
         zone_templates = {
-            Config.INTERNAL_RECORD_DB: self.render_forward_zone(self.master_ip if self.master_ip != '127.0.0.1' else '10.0.12.10'),
-            Config.EXTERNAL_RECORD_DB: self.render_forward_zone('203.0.113.10'),
+            self.int_db: self.render_forward_zone(self.primary_ip if self.primary_ip != '127.0.0.1' else '10.0.12.10'),
+            self.ext_db: self.render_forward_zone('203.0.113.10'),
             Config.INTERNAL_REVERSE_RECORD_DB: self.render_reverse_zone(self.int_rev),
             Config.EXTERNAL_REVERSE_RECORD_DB: self.render_reverse_zone(self.ext_rev),
             Config.RPZ_ALLOW_DB: empty_rpz,
@@ -312,7 +366,7 @@ class ConfigGenerator:
             exists = os.path.exists(path)
             is_empty = (not exists) or (os.path.getsize(path) == 0)
 
-            if not force and not is_empty:
+            if not force and exists and (filename == 'tsig.key' or not is_empty):
                 skipped.append(filename)
                 continue
 

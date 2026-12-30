@@ -18,8 +18,8 @@ def _validate_view(view):
     return None
 
 def _ensure_master():
-    if Config.IS_SLAVE:
-        return jsonify({"error": "Records are read-only on slave servers. Modify records on the master server."}), 403
+    if Config.IS_NODE:
+        return jsonify({"error": "Records are read-only on secondary nodes. Modify records on the primary server."}), 403
     return None
 
 @records_bp.route('/list', methods=['GET'])
