@@ -41,8 +41,7 @@ const ToggleSwitch = ({ checked, onChange, disabled, label, description }) => (
   </div>
 );
 
-const DomainFilter = ({ token, onLogout, onNotify, serviceInfo }) => {
-  const [subTab, setSubTab] = useState('custom');
+const DomainFilter = ({ token, onLogout, onNotify, serviceInfo, subTab = 'custom' }) => {
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -334,58 +333,23 @@ const DomainFilter = ({ token, onLogout, onNotify, serviceInfo }) => {
 
   if (!status) return null;
 
-  const customCount = (status.custom_rules || []).length;
-  const whitelistCount = (status.whitelist || []).length;
   const adsCount = status.ads_domain_count || 0;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="bg-white rounded-xl border border-slate-200 p-1 inline-flex flex-wrap shadow-sm">
-          <button
-            type="button"
-            onClick={() => setSubTab('custom')}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors ${
-              subTab === 'custom' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            Custom Blocklist ({customCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('ads')}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors ${
-              subTab === 'ads' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            Ad Blocker ({adsCount.toLocaleString()})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('whitelist')}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors ${
-              subTab === 'whitelist' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            Whitelist ({whitelistCount})
-          </button>
-        </div>
-
-        {readOnly && (
+      {readOnly && (
+        <div className="px-4 py-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs flex flex-wrap items-center justify-between gap-3">
+          <span>
+            Running in <strong className="font-mono">{status.role}</strong> mode. RPZ filter lists are read-only and synced automatically from the master server via <code className="font-mono">internal-key</code>.
+          </span>
           <button
             type="button"
             onClick={handleRetransferRpz}
             disabled={retransferring}
-            className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 shadow-sm transition-colors"
+            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 shadow-sm transition-colors"
           >
             {retransferring ? 'Transferring...' : 'Force Retransfer RPZ'}
           </button>
-        )}
-      </div>
-
-      {readOnly && (
-        <div className="px-4 py-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs">
-          Running in <strong className="font-mono">{status.role}</strong> mode. RPZ filter lists are read-only and synced automatically from the master server via <code className="font-mono">internal-key</code>.
         </div>
       )}
 

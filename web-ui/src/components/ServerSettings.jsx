@@ -123,8 +123,7 @@ const ToggleSwitch = ({ checked, onChange, label, description }) => (
   </div>
 );
 
-const ServerSettings = ({ token, onLogout, onNotify }) => {
-  const [section, setSection] = useState('global');
+const ServerSettings = ({ token, onLogout, onNotify, section = 'global' }) => {
   const [form, setForm] = useState(null);
   const [original, setOriginal] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -218,40 +217,15 @@ const ServerSettings = ({ token, onLogout, onNotify }) => {
 
   if (!form) return null;
 
-  const tabs = form.is_master
-    ? [
-        { id: 'global', label: 'Global Config' },
-        { id: 'internal', label: 'Internal View' },
-        { id: 'external', label: 'External View' }
-      ]
-    : [{ id: 'global', label: 'Global Config' }];
-
   return (
     <form onSubmit={handleSave} className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="bg-white rounded-xl border border-slate-200 p-1 inline-flex shadow-sm">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setSection(tab.id)}
-              className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors ${
-                section === tab.id
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {isDirty && (
+      {isDirty && (
+        <div className="flex justify-end">
           <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
             Unsaved changes
           </span>
-        )}
-      </div>
+        </div>
+      )}
 
       {errorBanner && (
         <div className="px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-xs font-mono text-red-700 whitespace-pre-wrap">
