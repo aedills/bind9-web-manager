@@ -98,7 +98,22 @@ const ClusterNodes = ({ token, onLogout, onNotify, serviceInfo }) => {
 
   const handleCopy = async (text) => {
     try {
-      await navigator.clipboard.writeText(text);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(textarea);
+        if (!ok) {
+          throw new Error('Copy command failed');
+        }
+      }
       onNotify('success', 'Copied .env snippet to clipboard.');
     } catch {
       onNotify('error', 'Failed to copy to clipboard.');
