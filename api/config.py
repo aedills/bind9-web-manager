@@ -68,6 +68,11 @@ class Config:
         os.path.join(BIND_DATA_DIR, 'db.ptr.external')
     )
 
+    RPZ_ALLOW_DB = os.environ.get('RPZ_ALLOW_DB', os.path.join(BIND_DATA_DIR, 'db.rpz.allow'))
+    RPZ_CUSTOM_DB = os.environ.get('RPZ_CUSTOM_DB', os.path.join(BIND_DATA_DIR, 'db.rpz.custom'))
+    RPZ_ADS_DB = os.environ.get('RPZ_ADS_DB', os.path.join(BIND_DATA_DIR, 'db.rpz.ads'))
+    RPZ_STATE_FILE = os.environ.get('RPZ_STATE_FILE', os.path.join(BIND_DATA_DIR, 'rpz_state.json'))
+
     INTERNAL_REVERSE_ORIGIN = os.environ.get('INTERNAL_REVERSE_ORIGIN', '12.0.10.in-addr.arpa.')
     EXTERNAL_REVERSE_ORIGIN = os.environ.get('EXTERNAL_REVERSE_ORIGIN', '113.0.203.in-addr.arpa.')
 

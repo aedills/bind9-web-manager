@@ -19,6 +19,13 @@ A web-based management panel for **BIND9** DNS servers packaged with Docker Comp
   - Manage `A`, `AAAA`, `CNAME`, `MX`, `NS`, `TXT`, and `SRV` records with built-in `SOA` protection.
   - Reverse `PTR` records are automatically synced whenever `A` records change, and `SOA` serials auto-increment in `YYYYMMDDSS` format using `TZ` (default `UTC`).
   - Slave servers automatically enforce read-only access in both the API (`403`) and Web UI, using `masterfile-format text;` on disk so transferred records remain readable.
+- **Server Settings UI (Global, Internal & External)**
+  - Manage DNS forwarders (with Cloudflare/Google/Quad9 presets and `first`/`only` mode), recursion policy, DNSSEC validation, `minimal-responses`, `max-cache-size`, `allow-query`, `listen-on`, and `acl "internal-nets"` through a 3-tab UI without editing raw config files.
+- **Domain Filter & Ad Blocker (BIND9 RPZ)**
+  - **Custom Blocklist (`rpz.custom`)**: Block single or bulk domains (including `*.subdomains`) with a configurable default action (`NXDOMAIN`, `Redirect to IP`, or `Redirect to Domain`) and per-domain overrides.
+  - **Ad Blocker (`rpz.ads`)**: Built-in ad/tracker blocklist feeds (Peter Lowe, OISD Small, StevenBlack) plus custom feed URL support with one-click sync.
+  - **Whitelist (`rpz.allow`)**: `rpz-passthru` exceptions that bypass both custom blocks and adblock lists.
+  - Automatically applies to the internal resolver and syncs from `master` to `slave-internal` via TSIG `internal-key` (never active on `external`).
 - **BIND9 Configuration Editor**
   - Edit `named.conf`, `named.conf.options`, `named.conf.local`, `named.conf.view`, and `named.conf.default-zones` directly from the web UI.
   - Automatic `named-checkconf` validation on save with pre-write backups and automatic rollback on syntax errors.
@@ -172,6 +179,16 @@ All endpoints except `/api/auth/login` require the `Authorization: Bearer <token
   - `POST /api/record/add`
   - `PUT /api/record/update`
   - `POST /api/record/delete`
+- **Server Settings**:
+  - `GET /api/settings`
+  - `PUT /api/settings`
+- **Domain Filter (RPZ)** *(master read/write, slave-internal read-only + retransfer)*:
+  - `GET /api/rpz/status`
+  - `PUT /api/rpz/settings`
+  - `POST /api/rpz/custom` · `DELETE /api/rpz/custom`
+  - `POST /api/rpz/whitelist` · `DELETE /api/rpz/whitelist`
+  - `PUT /api/rpz/ads/feeds` · `POST /api/rpz/ads/sync`
+  - `POST /api/rpz/retransfer`
 - **Config Files**:
   - `GET /api/config/files`
   - `GET /api/config/file/<filename>`

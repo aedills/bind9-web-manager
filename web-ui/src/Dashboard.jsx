@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import RecordTable from './components/RecordTable';
 import RecordModal from './components/RecordModal';
 import ServerSettings from './components/ServerSettings';
+import DomainFilter from './components/DomainFilter';
 import ConfigEditor from './components/ConfigEditor';
 import ServicePanel from './components/ServicePanel';
 import { apiRequest } from './utils/api';
@@ -10,6 +11,7 @@ import { showToast, confirmAction } from './utils/swal';
 const NAV_ITEMS = [
   { id: 'records', label: 'DNS Records' },
   { id: 'settings', label: 'Server Settings' },
+  { id: 'filter', label: 'Domain Filter' },
   { id: 'configs', label: 'Config Files' },
   { id: 'service', label: 'Service Control' }
 ];
@@ -261,7 +263,7 @@ const Dashboard = ({ token, onLogout }) => {
         </div>
 
         <nav className="p-3 flex md:flex-col gap-1 overflow-x-auto flex-1">
-          {NAV_ITEMS.map((item) => {
+          {NAV_ITEMS.filter((item) => !(item.id === 'filter' && serviceInfo?.role === 'slave-external')).map((item) => {
             const active = activeTab === item.id;
             return (
               <button
@@ -414,6 +416,23 @@ const Dashboard = ({ token, onLogout }) => {
                 token={token}
                 onLogout={onLogout}
                 onNotify={notify}
+              />
+            </>
+          )}
+
+          {activeTab === 'filter' && serviceInfo?.role !== 'slave-external' && (
+            <>
+              <div className="mb-6">
+                <h2 className="text-2xl font-bold text-slate-900">Domain Filter (RPZ)</h2>
+                <p className="text-sm text-slate-500 mt-0.5">
+                  Block unwanted domains and ads on the internal resolver using BIND9 Response Policy Zones
+                </p>
+              </div>
+              <DomainFilter
+                token={token}
+                onLogout={onLogout}
+                onNotify={notify}
+                serviceInfo={serviceInfo}
               />
             </>
           )}

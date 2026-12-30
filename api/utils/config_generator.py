@@ -76,6 +76,7 @@ class ConfigGenerator:
                 '    dnssec-validation auto;\n'
                 '    listen-on { any; };\n'
                 '    listen-on-v6 { any; };\n'
+                '    response-policy { zone "rpz.allow"; zone "rpz.custom"; zone "rpz.ads"; };\n'
                 '};\n'
             )
         if self.role == 'slave-external':
@@ -116,6 +117,27 @@ class ConfigGenerator:
                 '    masterfile-format text;\n'
                 f'    file "{Config.INTERNAL_REVERSE_RECORD_DB}";\n'
                 f'    masters {{ {self.master_ip} key "{self.int_key}"; }};\n'
+                '};\n\n'
+                'zone "rpz.allow" {\n'
+                '    type slave;\n'
+                '    masterfile-format text;\n'
+                f'    file "{Config.RPZ_ALLOW_DB}";\n'
+                f'    masters {{ {self.master_ip} key "{self.int_key}"; }};\n'
+                '    allow-query { none; };\n'
+                '};\n\n'
+                'zone "rpz.custom" {\n'
+                '    type slave;\n'
+                '    masterfile-format text;\n'
+                f'    file "{Config.RPZ_CUSTOM_DB}";\n'
+                f'    masters {{ {self.master_ip} key "{self.int_key}"; }};\n'
+                '    allow-query { none; };\n'
+                '};\n\n'
+                'zone "rpz.ads" {\n'
+                '    type slave;\n'
+                '    masterfile-format text;\n'
+                f'    file "{Config.RPZ_ADS_DB}";\n'
+                f'    masters {{ {self.master_ip} key "{self.int_key}"; }};\n'
+                '    allow-query { none; };\n'
                 '};\n'
             )
 
@@ -147,7 +169,8 @@ class ConfigGenerator:
             f'    match-clients {{ !key "{self.ext_key}"; key "{self.int_key}"; internal-nets; }};\n'
             '    recursion yes;\n'
             f'    allow-transfer {{ key "{self.int_key}"; }};\n'
-            f'{int_notify}\n'
+            f'{int_notify}'
+            '    response-policy { zone "rpz.allow"; zone "rpz.custom"; zone "rpz.ads"; };\n\n'
             '    include "/etc/bind/named.conf.default-zones";\n\n'
             f'    zone "{self.domain}" {{\n'
             '        type master;\n'
@@ -156,6 +179,21 @@ class ConfigGenerator:
             f'    zone "{self.int_rev}" {{\n'
             '        type master;\n'
             f'        file "{Config.INTERNAL_REVERSE_RECORD_DB}";\n'
+            '    };\n\n'
+            '    zone "rpz.allow" {\n'
+            '        type master;\n'
+            f'        file "{Config.RPZ_ALLOW_DB}";\n'
+            '        allow-query { none; };\n'
+            '    };\n\n'
+            '    zone "rpz.custom" {\n'
+            '        type master;\n'
+            f'        file "{Config.RPZ_CUSTOM_DB}";\n'
+            '        allow-query { none; };\n'
+            '    };\n\n'
+            '    zone "rpz.ads" {\n'
+            '        type master;\n'
+            f'        file "{Config.RPZ_ADS_DB}";\n'
+            '        allow-query { none; };\n'
             '    };\n'
             '};\n\n'
             'view "external" {\n'
@@ -190,6 +228,14 @@ class ConfigGenerator:
             f'{origin} 604800 IN NS ns1.{self.origin}\n'
         )
 
+    def render_empty_rpz_zone(self):
+        serial = self._today_serial()
+        return (
+            '$TTL 300\n'
+            f'@ IN SOA localhost. root.localhost. {serial} 3600 600 86400 300\n'
+            '@ IN NS localhost.\n'
+        )
+
     def ensure_zone_files(self):
         os.makedirs(self.data_dir, exist_ok=True)
         try:
@@ -200,11 +246,15 @@ class ConfigGenerator:
         if self.role != 'master':
             return []
 
+        empty_rpz = self.render_empty_rpz_zone()
         zone_templates = {
             Config.INTERNAL_RECORD_DB: self.render_forward_zone(self.master_ip if self.master_ip != '127.0.0.1' else '10.0.12.10'),
             Config.EXTERNAL_RECORD_DB: self.render_forward_zone('203.0.113.10'),
             Config.INTERNAL_REVERSE_RECORD_DB: self.render_reverse_zone(self.int_rev),
             Config.EXTERNAL_REVERSE_RECORD_DB: self.render_reverse_zone(self.ext_rev),
+            Config.RPZ_ALLOW_DB: empty_rpz,
+            Config.RPZ_CUSTOM_DB: empty_rpz,
+            Config.RPZ_ADS_DB: empty_rpz,
         }
 
         created = []
