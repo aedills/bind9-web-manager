@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Routes, Route, Navigate, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Routes, Route, Navigate, NavLink, useLocation } from 'react-router-dom';
 import RecordTable from './components/RecordTable';
 import RecordModal from './components/RecordModal';
 import ServerSettings from './components/ServerSettings';
@@ -295,7 +295,6 @@ const RecordsPage = ({ view, token, onLogout, notify, serviceInfo, onStatusChang
 
 const Dashboard = ({ token, onLogout }) => {
   const location = useLocation();
-  const navigate = useNavigate();
   const [serviceInfo, setServiceInfo] = useState(null);
   const [serviceStatus, setServiceStatus] = useState('checking');
   const [openGroups, setOpenGroups] = useState({
@@ -410,16 +409,7 @@ const Dashboard = ({ token, onLogout }) => {
   }, [allowedViews, defaultView, isMaster, isSlaveExternal]);
 
   const handleGroupClick = (item) => {
-    const isCurrentlyOpen = Boolean(openGroups[item.id]);
-    const isActiveSection = location.pathname.startsWith(item.basePath);
-    if (!isCurrentlyOpen) {
-      setOpenGroups((prev) => ({ ...prev, [item.id]: true }));
-      if (!isActiveSection) {
-        navigate(item.children[0].to);
-      }
-    } else {
-      setOpenGroups((prev) => ({ ...prev, [item.id]: false }));
-    }
+    setOpenGroups((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
   };
 
   const statusDot =
