@@ -4,6 +4,7 @@ import RecordTable from './components/RecordTable';
 import RecordModal from './components/RecordModal';
 import ServerSettings from './components/ServerSettings';
 import DomainFilter from './components/DomainFilter';
+import ClusterNodes from './components/ClusterNodes';
 import ConfigEditor from './components/ConfigEditor';
 import ServicePanel from './components/ServicePanel';
 import { apiRequest } from './utils/api';
@@ -33,6 +34,13 @@ const NavIcon = ({ id, active }) => {
       </svg>
     );
   }
+  if (id === 'nodes') {
+    return (
+      <svg className={cls} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 14.25h13.5m-13.5 0a3 3 0 01-3-3m3 3a3 3 0 100 6h13.5a3 3 0 100-6m-16.5-3a3 3 0 013-3h13.5a3 3 0 013 3m-19.5 0a4.5 4.5 0 01.9-2.7L5.737 5.1a3.375 3.375 0 012.7-1.35h7.126c1.062 0 2.062.5 2.7 1.35l2.587 3.45a4.5 4.5 0 01.9 2.7m0 0a3 3 0 01-3 3m0 3h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008zm-3 6h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008z" />
+      </svg>
+    );
+  }
   if (id === 'configs') {
     return (
       <svg className={cls} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
@@ -48,9 +56,12 @@ const NavIcon = ({ id, active }) => {
 };
 
 const ROLE_BADGE = {
-  master: { label: 'Master', style: 'bg-indigo-500/20 text-indigo-300 border-indigo-400/30' },
-  'slave-internal': { label: 'Slave Internal', style: 'bg-sky-500/20 text-sky-300 border-sky-400/30' },
-  'slave-external': { label: 'Slave External', style: 'bg-amber-500/20 text-amber-300 border-amber-400/30' }
+  primary: { label: 'Primary', style: 'bg-indigo-500/20 text-indigo-300 border-indigo-400/30' },
+  master: { label: 'Primary', style: 'bg-indigo-500/20 text-indigo-300 border-indigo-400/30' },
+  'node-internal': { label: 'Internal Node', style: 'bg-sky-500/20 text-sky-300 border-sky-400/30' },
+  'slave-internal': { label: 'Internal Node', style: 'bg-sky-500/20 text-sky-300 border-sky-400/30' },
+  'node-external': { label: 'External Node', style: 'bg-amber-500/20 text-amber-300 border-amber-400/30' },
+  'slave-external': { label: 'External Node', style: 'bg-amber-500/20 text-amber-300 border-amber-400/30' }
 };
 
 const RecordsPage = ({ view, token, onLogout, notify, serviceInfo, onStatusChange }) => {
@@ -64,7 +75,7 @@ const RecordsPage = ({ view, token, onLogout, notify, serviceInfo, onStatusChang
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
 
-  const isSlave = Boolean(serviceInfo?.is_slave);
+  const isNode = Boolean(serviceInfo?.is_node ?? serviceInfo?.is_slave);
   const readOnly = Boolean(serviceInfo?.read_only);
 
   useEffect(() => {
@@ -197,7 +208,7 @@ const RecordsPage = ({ view, token, onLogout, notify, serviceInfo, onStatusChang
         onUnauthorized: onLogout,
         body: { view, reverse: false }
       });
-      notify('success', `Requested zone retransfer from master for ${view} view.`);
+      notify('success', `Requested zone retransfer from primary for ${view} view.`);
       onStatusChange('online');
       setTimeout(() => fetchRecords(), 1000);
     } catch (err) {
@@ -222,14 +233,14 @@ const RecordsPage = ({ view, token, onLogout, notify, serviceInfo, onStatusChang
             </span>
           </div>
           <p className="text-sm text-slate-500 mt-0.5">
-            {isSlave
-              ? `Read-only ${view} zone synced from master (${serviceInfo?.master_ip || 'configured master'})`
+            {isNode
+              ? `Read-only ${view} zone synced from primary (${serviceInfo?.primary_ip || serviceInfo?.master_ip || 'configured primary'})`
               : `Manage ${view} zone records and automatic PTR entries`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {isSlave ? (
+          {isNode ? (
             <button
               onClick={handleRetransfer}
               disabled={retransferring}
@@ -256,9 +267,9 @@ const RecordsPage = ({ view, token, onLogout, notify, serviceInfo, onStatusChang
         </div>
       </div>
 
-      {isSlave && (
+      {isNode && (
         <div className="mb-5 px-4 py-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs">
-          This server is running in <strong className="font-mono">{serviceInfo?.role}</strong> mode. DNS records are read-only and automatically synchronized from the master server via TSIG-authenticated AXFR/IXFR.
+          This server is running as a <strong className="font-mono">{serviceInfo?.role}</strong>. DNS records are read-only and automatically synchronized from the primary server via TSIG-authenticated AXFR/IXFR.
         </div>
       )}
 
@@ -342,8 +353,8 @@ const Dashboard = ({ token, onLogout }) => {
 
   const allowedViews = serviceInfo?.allowed_views || ['internal', 'external'];
   const defaultView = allowedViews[0] || 'internal';
-  const isMaster = serviceInfo ? Boolean(serviceInfo.is_master) : true;
-  const isSlaveExternal = serviceInfo?.role === 'slave-external';
+  const isPrimary = serviceInfo ? Boolean(serviceInfo.is_primary ?? serviceInfo.is_master) : true;
+  const isExternalNode = serviceInfo?.role === 'node-external' || serviceInfo?.role === 'slave-external';
 
   const menuTree = useMemo(() => {
     const items = [
@@ -364,7 +375,7 @@ const Dashboard = ({ token, onLogout }) => {
         label: 'Server Settings',
         basePath: '/settings',
         to: '/settings/global',
-        children: isMaster
+        children: isPrimary
           ? [
               { label: 'Global Config', to: '/settings/global' },
               { label: 'Internal View', to: '/settings/internal' },
@@ -374,7 +385,7 @@ const Dashboard = ({ token, onLogout }) => {
       }
     ];
 
-    if (!isSlaveExternal) {
+    if (!isExternalNode) {
       items.push({
         id: 'filter',
         label: 'Domain Filter',
@@ -385,6 +396,16 @@ const Dashboard = ({ token, onLogout }) => {
           { label: 'Ad Blocker', to: '/filter/ads' },
           { label: 'Whitelist', to: '/filter/whitelist' }
         ]
+      });
+    }
+
+    if (isPrimary) {
+      items.push({
+        id: 'nodes',
+        label: 'Cluster Nodes',
+        basePath: '/nodes',
+        to: '/nodes',
+        children: null
       });
     }
 
@@ -406,7 +427,7 @@ const Dashboard = ({ token, onLogout }) => {
     );
 
     return items;
-  }, [allowedViews, defaultView, isMaster, isSlaveExternal]);
+  }, [allowedViews, defaultView, isPrimary, isExternalNode]);
 
   const handleGroupClick = (item) => {
     setOpenGroups((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
@@ -426,7 +447,7 @@ const Dashboard = ({ token, onLogout }) => {
       ? 'BIND9 Offline'
       : 'Checking...';
 
-  const roleBadge = ROLE_BADGE[serviceInfo?.role] || ROLE_BADGE.master;
+  const roleBadge = ROLE_BADGE[serviceInfo?.role] || ROLE_BADGE.primary;
 
   const settingsHeader = {
     global: { title: 'Global Config', desc: 'Server-wide BIND9 options stored in named.conf.options' },
@@ -646,7 +667,7 @@ const Dashboard = ({ token, onLogout }) => {
             <Route
               path="/settings/internal"
               element={
-                isMaster ? (
+                isPrimary ? (
                   <>
                     <div className="mb-6">
                       <h2 className="text-2xl font-bold text-slate-900">{settingsHeader.internal.title}</h2>
@@ -662,7 +683,7 @@ const Dashboard = ({ token, onLogout }) => {
             <Route
               path="/settings/external"
               element={
-                isMaster ? (
+                isPrimary ? (
                   <>
                     <div className="mb-6">
                       <h2 className="text-2xl font-bold text-slate-900">{settingsHeader.external.title}</h2>
@@ -679,7 +700,7 @@ const Dashboard = ({ token, onLogout }) => {
             <Route
               path="/filter"
               element={
-                isSlaveExternal
+                isExternalNode
                   ? <Navigate to={`/records/${defaultView}`} replace />
                   : <Navigate to="/filter/custom" replace />
               }
@@ -689,7 +710,7 @@ const Dashboard = ({ token, onLogout }) => {
                 key={sub}
                 path={`/filter/${sub}`}
                 element={
-                  isSlaveExternal ? (
+                  isExternalNode ? (
                     <Navigate to={`/records/${defaultView}`} replace />
                   ) : (
                     <>
@@ -709,6 +730,30 @@ const Dashboard = ({ token, onLogout }) => {
                 }
               />
             ))}
+
+            <Route
+              path="/nodes"
+              element={
+                isPrimary ? (
+                  <>
+                    <div className="mb-6">
+                      <h2 className="text-2xl font-bold text-slate-900">Cluster Nodes</h2>
+                      <p className="text-sm text-slate-500 mt-0.5">
+                        Manage secondary internal & external nodes with unique per-node TSIG keys and live SOA sync status
+                      </p>
+                    </div>
+                    <ClusterNodes
+                      token={token}
+                      onLogout={onLogout}
+                      onNotify={notify}
+                      serviceInfo={serviceInfo}
+                    />
+                  </>
+                ) : (
+                  <Navigate to={`/records/${defaultView}`} replace />
+                )
+              }
+            />
 
             <Route
               path="/configs"

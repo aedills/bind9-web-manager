@@ -299,7 +299,7 @@ const DomainFilter = ({ token, onLogout, onNotify, serviceInfo, subTab = 'custom
         token,
         onUnauthorized: onLogout
       });
-      onNotify('success', 'Requested RPZ zone retransfer from master.');
+      onNotify('success', 'Requested RPZ zone retransfer from primary.');
       setTimeout(() => fetchStatus(), 1000);
     } catch (err) {
       onNotify('error', err.message);
@@ -340,7 +340,7 @@ const DomainFilter = ({ token, onLogout, onNotify, serviceInfo, subTab = 'custom
       {readOnly && (
         <div className="px-4 py-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs flex flex-wrap items-center justify-between gap-3">
           <span>
-            Running in <strong className="font-mono">{status.role}</strong> mode. RPZ filter lists are read-only and synced automatically from the master server via <code className="font-mono">internal-key</code>.
+            Running as <strong className="font-mono">{status.role}</strong>. RPZ filter lists are read-only and synced automatically from the primary server via your node TSIG key.
           </span>
           <button
             type="button"
@@ -607,7 +607,7 @@ const DomainFilter = ({ token, onLogout, onNotify, serviceInfo, subTab = 'custom
                   }}
                   disabled={savingPolicy}
                   label="Enable Ad Blocker"
-                  description="Apply synced adblock feed domains to the internal view (synced automatically to slave-internal)"
+                  description="Apply synced adblock feed domains to the internal view (synced automatically to internal nodes)"
                 />
               )}
 

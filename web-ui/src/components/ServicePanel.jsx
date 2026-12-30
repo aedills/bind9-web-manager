@@ -60,7 +60,7 @@ const ServicePanel = ({ token, onLogout, onNotify, onStatusUpdate, serviceInfo }
 
   const actions = useMemo(() => {
     const allowedViews = serviceInfo?.allowed_views || ['internal', 'external'];
-    const isSlave = Boolean(serviceInfo?.is_slave);
+    const isNode = Boolean(serviceInfo?.is_node ?? serviceInfo?.is_slave);
     const primaryView = allowedViews[0] || 'internal';
 
     const list = [
@@ -94,26 +94,26 @@ const ServicePanel = ({ token, onLogout, onNotify, onStatusUpdate, serviceInfo }
       }
     ];
 
-    if (isSlave) {
+    if (isNode) {
       list.push(
         {
           key: 'retransfer-fwd',
           label: 'Force Retransfer (Forward)',
-          desc: 'Pull full forward zone transfer from master via rndc retransfer',
+          desc: 'Pull full forward zone transfer from primary via rndc retransfer',
           path: '/api/service/retransfer',
           body: { view: primaryView, reverse: false }
         },
         {
           key: 'retransfer-ptr',
           label: 'Force Retransfer (PTR)',
-          desc: 'Pull full reverse PTR zone transfer from master',
+          desc: 'Pull full reverse PTR zone transfer from primary',
           path: '/api/service/retransfer',
           body: { view: primaryView, reverse: true }
         },
         {
           key: 'refresh-fwd',
           label: 'Refresh Forward Zone',
-          desc: 'Schedule immediate SOA refresh check with master',
+          desc: 'Schedule immediate SOA refresh check with primary',
           path: '/api/service/refresh',
           body: { view: primaryView, reverse: false }
         }
@@ -181,10 +181,10 @@ const ServicePanel = ({ token, onLogout, onNotify, onStatusUpdate, serviceInfo }
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              {serviceInfo.is_slave ? 'Master Server IP' : 'Record Access'}
+              {(serviceInfo.is_node ?? serviceInfo.is_slave) ? 'Primary Server IP' : 'Record Access'}
             </p>
             <p className="text-base font-bold text-slate-900 mt-1 font-mono">
-              {serviceInfo.is_slave ? (serviceInfo.master_ip || 'Not set') : 'Read / Write'}
+              {(serviceInfo.is_node ?? serviceInfo.is_slave) ? (serviceInfo.primary_ip || serviceInfo.master_ip || 'Not set') : 'Read / Write'}
             </p>
           </div>
         </div>

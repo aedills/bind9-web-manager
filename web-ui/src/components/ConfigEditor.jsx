@@ -131,7 +131,7 @@ const ConfigEditor = ({ token, onLogout, onNotify, serviceInfo }) => {
   };
 
   const handleRegenerate = async () => {
-    const roleLabel = serviceInfo?.role || 'master';
+    const roleLabel = serviceInfo?.role || 'primary';
     const confirmed = await confirmAction({
       title: 'Regenerate Config from ENV?',
       text: `Overwrite rndc.key, tsig.key, named.conf, named.conf.options, and named.conf.view using environment variables for role "${roleLabel}"? Existing files will be backed up first.`,
