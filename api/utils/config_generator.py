@@ -1,8 +1,64 @@
 import os
 import json
+import time
+import socket
 import datetime
+import urllib.request
+import urllib.error
 from api.config import Config
 from api.utils.bind_controller import BindController
+
+def register_with_primary(retries=5, delay=2):
+    if not (Config.IS_NODE and Config.PRIMARY_API_URL and Config.CLUSTER_TOKEN):
+        return None, None
+
+    url = f"{Config.PRIMARY_API_URL}/api/nodes/register"
+    payload = json.dumps({
+        "name": Config.NODE_NAME or socket.gethostname(),
+        "role": Config.BIND_ROLE,
+        "ip": Config.NODE_IP
+    }).encode('utf-8')
+
+    last_error = None
+    for attempt in range(1, retries + 1):
+        try:
+            req = urllib.request.Request(
+                url,
+                data=payload,
+                method='POST',
+                headers={
+                    'Content-Type': 'application/json',
+                    'X-Cluster-Token': Config.CLUSTER_TOKEN
+                }
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.loads(resp.read().decode('utf-8'))
+            join_cfg = data.get('join_config')
+            if not join_cfg:
+                return None, "Primary response missing join_config"
+
+            os.makedirs(Config.BIND_DATA_DIR, exist_ok=True)
+            meta = {
+                "domain": join_cfg.get("domain"),
+                "primary_ip": join_cfg.get("primary_ip"),
+                "internal_reverse_origin": join_cfg.get("internal_reverse_origin"),
+                "external_reverse_origin": join_cfg.get("external_reverse_origin"),
+                "node_name": join_cfg.get("node_name"),
+                "node_ip": join_cfg.get("node_ip")
+            }
+            with open(Config.NODE_META_FILE, 'w', encoding='utf-8') as f:
+                json.dump(meta, f, indent=2)
+
+            return join_cfg, None
+        except urllib.error.HTTPError as e:
+            body = e.read().decode('utf-8', errors='ignore')
+            return None, f"HTTP {e.code}: {body}"
+        except Exception as e:
+            last_error = str(e)
+            if attempt < retries:
+                time.sleep(delay)
+
+    return None, f"Failed to contact primary at {url}: {last_error}"
 
 class ConfigGenerator:
     def __init__(self, overrides=None):
@@ -410,7 +466,21 @@ class ConfigGenerator:
 
 if __name__ == '__main__':
     if Config.AUTO_GENERATE_CONFIG or Config.FORCE_REGENERATE_CONFIG:
-        result = ConfigGenerator().generate_all(force=Config.FORCE_REGENERATE_CONFIG)
+        overrides = None
+        view_path = os.path.join(Config.BIND_CONF_DIR, 'named.conf.view')
+        tsig_path = os.path.join(Config.BIND_CONF_DIR, 'tsig.key')
+        needs_node_init = Config.FORCE_REGENERATE_CONFIG or (not os.path.exists(view_path)) or (os.path.getsize(view_path) == 0) or (not os.path.exists(tsig_path)) or (os.path.getsize(tsig_path) == 0)
+
+        if Config.IS_NODE and Config.PRIMARY_API_URL and Config.CLUSTER_TOKEN and needs_node_init:
+            join_cfg, err = register_with_primary()
+            if err:
+                print(f"bind-init ({Config.BIND_ROLE}): auto-registration failed: {err}")
+                raise SystemExit(1)
+            overrides = join_cfg
+            print(f"bind-init ({Config.BIND_ROLE}): registered with primary as {join_cfg.get('node_name')} ({join_cfg.get('tsig_key_name')})")
+
+        force_flag = Config.FORCE_REGENERATE_CONFIG or (overrides is not None)
+        result = ConfigGenerator(overrides=overrides).generate_all(force=force_flag)
         print(
             f"bind-init ({result['role']}): written={result['written']} "
             f"skipped={result['skipped']} zones_created={result['zones_created']}"

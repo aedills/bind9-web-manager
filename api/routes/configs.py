@@ -1,8 +1,9 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required
 from api.utils.config_manager import ConfigManager
-from api.utils.config_generator import ConfigGenerator
+from api.utils.config_generator import ConfigGenerator, register_with_primary
 from api.utils.bind_controller import BindController
+from api.config import Config
 
 configs_bp = Blueprint('configs', __name__)
 
@@ -54,6 +55,13 @@ def regenerate_config():
     reconfig = bool(payload.get('reconfig', True))
     validate = bool(payload.get('validate', True))
 
-    result = ConfigGenerator().generate_all(force=True, validate=validate, reconfig=reconfig)
+    overrides = None
+    if Config.IS_NODE and Config.PRIMARY_API_URL and Config.CLUSTER_TOKEN:
+        join_cfg, err = register_with_primary(retries=2, delay=1)
+        if err:
+            return jsonify({"success": False, "error": f"Primary registration failed: {err}"}), 502
+        overrides = join_cfg
+
+    result = ConfigGenerator(overrides=overrides).generate_all(force=True, validate=validate, reconfig=reconfig)
     status_code = 200 if result["success"] else 400
     return jsonify(result), status_code
