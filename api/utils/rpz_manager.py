@@ -126,55 +126,80 @@ class RpzManager:
         with open(self.state_path, 'w', encoding='utf-8') as f:
             json.dump(state, f, indent=2)
 
-    def _parse_rpz_zone_rules(self, zone_path, is_whitelist=False):
+    def _add_parsed_rule(self, rules, name_str, rtype, target, is_whitelist):
+        name_str = name_str.lower().rstrip('.')
+        if not name_str or name_str == '@':
+            return
+        is_wild = name_str.startswith('*.')
+        domain = name_str[2:] if is_wild else name_str
+        if not domain:
+            return
+        if is_whitelist:
+            if rtype == 'CNAME' and 'rpz-passthru' in target.lower():
+                entry = rules.setdefault(domain, {"domain": domain, "include_subdomains": False})
+                if is_wild:
+                    entry["include_subdomains"] = True
+        else:
+            if rtype == 'CNAME' and target == '.':
+                action, tgt = 'nxdomain', ''
+            elif rtype == 'A':
+                action, tgt = 'redirect_ip', target
+            elif rtype == 'CNAME':
+                action, tgt = 'redirect_domain', target
+            else:
+                return
+            entry = rules.setdefault(domain, {
+                "domain": domain,
+                "include_subdomains": False,
+                "action": action,
+                "target": tgt
+            })
+            if is_wild:
+                entry["include_subdomains"] = True
+
+    def _parse_rpz_zone_rules(self, zone_path, zone_name, is_whitelist=False):
         if not os.path.exists(zone_path):
             return []
         rules = {}
         try:
+            import dns.zone
+            import dns.rdatatype
+            zone = dns.zone.from_file(zone_path, f"{zone_name}.", relativize=True)
+            for name, node in zone.nodes.items():
+                for rdataset in node.rdatasets:
+                    rtype = dns.rdatatype.to_text(rdataset.rdtype)
+                    if rtype in ('SOA', 'NS'):
+                        continue
+                    for rdata in rdataset:
+                        self._add_parsed_rule(rules, str(name), rtype, rdata.to_text(), is_whitelist)
+            return sorted(rules.values(), key=lambda x: x["domain"])
+        except ImportError:
+            pass
+        except Exception as e:
+            print(f"WARN: dnspython RPZ parse failed for {zone_path}: {e}")
+
+        try:
             with open(zone_path, 'r', encoding='utf-8') as f:
                 for line in f:
-                    s = line.strip()
-                    if not s or s.startswith('$') or s.startswith(';'):
+                    s = line.split(';', 1)[0].strip()
+                    if not s or s.startswith('$'):
                         continue
                     parts = s.split()
-                    if len(parts) < 4:
+                    if len(parts) < 3:
                         continue
                     name = parts[0].lower()
-                    if name in ('@', 'rpz.custom.', 'rpz.allow.', 'rpz.ads.'):
+                    if name in ('@', f'{zone_name}.', zone_name):
                         continue
-                    rtype = parts[2].upper() if parts[1].upper() == 'IN' else (parts[3].upper() if len(parts) >= 5 and parts[2].upper() == 'IN' else '')
-                    target = parts[-1]
-                    if rtype in ('SOA', 'NS', ''):
+                    rest = [p for p in parts[1:] if not p.isdigit() and p.upper() != 'IN']
+                    if len(rest) < 2:
                         continue
-                    for suffix in ('.rpz.custom.', '.rpz.allow.', '.rpz.ads.'):
-                        if name.endswith(suffix):
-                            name = name[:-len(suffix)]
-                    is_wild = name.startswith('*.')
-                    domain = name[2:] if is_wild else name
-                    domain = domain.rstrip('.')
-                    if not domain:
+                    rtype, target = rest[0].upper(), rest[1]
+                    if rtype in ('SOA', 'NS'):
                         continue
-                    if is_whitelist:
-                        entry = rules.setdefault(domain, {"domain": domain, "include_subdomains": False})
-                        if is_wild:
-                            entry["include_subdomains"] = True
-                    else:
-                        if rtype == 'CNAME' and target == '.':
-                            action, tgt = 'nxdomain', ''
-                        elif rtype == 'A':
-                            action, tgt = 'redirect_ip', target
-                        elif rtype == 'CNAME':
-                            action, tgt = 'redirect_domain', target
-                        else:
-                            continue
-                        entry = rules.setdefault(domain, {
-                            "domain": domain,
-                            "include_subdomains": False,
-                            "action": action,
-                            "target": tgt
-                        })
-                        if is_wild:
-                            entry["include_subdomains"] = True
+                    suffix = f'.{zone_name}.'
+                    if name.endswith(suffix):
+                        name = name[:-len(suffix)]
+                    self._add_parsed_rule(rules, name, rtype, target, is_whitelist)
         except Exception:
             return []
         return sorted(rules.values(), key=lambda x: x["domain"])
@@ -183,18 +208,19 @@ class RpzManager:
         if not os.path.exists(self.ads_db):
             return 0
         count = 0
+        pattern = re.compile(r'\bCNAME\s+\.(?:\s|$)')
         try:
             with open(self.ads_db, 'r', encoding='utf-8') as f:
                 for line in f:
-                    if ' CNAME .' in line:
+                    if pattern.search(line):
                         count += 1
         except Exception:
             return 0
         return count
 
     def _load_slave_state(self):
-        custom_rules = self._parse_rpz_zone_rules(self.custom_db, is_whitelist=False)
-        whitelist = self._parse_rpz_zone_rules(self.allow_db, is_whitelist=True)
+        custom_rules = self._parse_rpz_zone_rules(self.custom_db, 'rpz.custom', is_whitelist=False)
+        whitelist = self._parse_rpz_zone_rules(self.allow_db, 'rpz.allow', is_whitelist=True)
         ads_count = self._count_ads_zone()
         return {
             "custom_enabled": len(custom_rules) > 0,
